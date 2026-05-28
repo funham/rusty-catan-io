@@ -71,3 +71,34 @@ pub mod capacities {
     pub const EVENT_RECIPIENTS_INLINE: usize = 2;
     pub const GAME_END_STATS_INLINE: usize = 8;
 }
+
+pub mod field {
+    use crate::{math::dice::TileNum, tile_num};
+
+    pub const DEFAULT_FIELD_SIZE: usize = 19;
+
+    pub const NUM_TILES_DEFAULT_ARRANGEMENT: [TileNum; DEFAULT_FIELD_SIZE - 1] = [
+        tile_num!(5),
+        tile_num!(2),
+        tile_num!(6),
+        tile_num!(3),
+        tile_num!(8),
+        tile_num!(10),
+        tile_num!(9),
+        tile_num!(12),
+        tile_num!(11),
+        tile_num!(4),
+        tile_num!(8),
+        tile_num!(10),
+        tile_num!(9),
+        tile_num!(4),
+        tile_num!(5),
+        tile_num!(6),
+        tile_num!(3),
+        tile_num!(11),
+    ];
+
+    pub const INWARD_SPIRAL_INDICES: [usize; DEFAULT_FIELD_SIZE] = [
+        7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 1, 2, 3, 4, 5, 6, 0,
+    ];
+}

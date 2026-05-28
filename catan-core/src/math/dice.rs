@@ -32,21 +32,23 @@ macro_rules! dice_roll {
 /// Invalid values fail at compile time.
 ///
 /// ```ignore
-/// let outcome = dice_outcome!(8);
-/// let seven = dice_outcome!(7u8);
-/// // let bad = dice_outcome!(1); // compile-time error
+/// let outcome = tile_num!(8);
+/// /// let seven = tile_num!(7u8); // compile-time error
+/// // let bad = dice_outcome!(1);  // compile-time error
 /// ```
+
 #[macro_export]
-macro_rules! dice_outcome {
+macro_rules! tile_num {
     ($value:expr $(,)?) => {
         const {
-            match $crate::math::dice::DiceOutcome::new($value) {
+            match $crate::math::dice::TileNum::new($value) {
                 Some(outcome) => outcome,
-                None => panic!("invalid DiceOutcome value: expected value in 2..=12, excluding 7"),
+                None => panic!("invalid TileNum value: expected value in 2..=12, excluding 7"),
             }
         }
     };
 }
+
 /// Value that can be produced by rolling two D6's.
 ///
 /// Invariant: `DiceRoll \in [2..=12]`.
