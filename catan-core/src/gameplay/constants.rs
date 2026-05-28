@@ -76,6 +76,9 @@ pub mod field {
     use crate::{math::dice::TileNum, tile_num};
 
     pub const DEFAULT_FIELD_SIZE: usize = 19;
+    pub const MAX_INLINE_FIELD_SIZE: usize = 37;
+    pub const DEFAULT_PORT_COUNT: usize = 9;
+    pub const MAX_INLINE_PORT_COUNT: usize = 16;
 
     pub const NUM_TILES_DEFAULT_ARRANGEMENT: [TileNum; DEFAULT_FIELD_SIZE - 1] = [
         tile_num!(5),

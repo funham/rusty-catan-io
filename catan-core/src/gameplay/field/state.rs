@@ -60,7 +60,7 @@ pub struct FieldBuildParam {
 impl Default for FieldBuildParam {
     fn default() -> Self {
         let n_players = 4;
-        let arrangement = super::ser::standard_4p_arrangement();
+        let arrangement = super::layout::standard_arrangement();
 
         Self {
             n_players,
