@@ -547,6 +547,14 @@ pub fn legal_dev_card_usages_iter<'a>(
     Box::new(
         knight
             .chain(year_of_plenty)
+            .chain(
+                Resource::iter()
+                    .filter(move |resource| {
+                        active.contains(UsableDevCard::YearOfPlenty)
+                            && single_yop_allowed(&state.bank.resources, *resource)
+                    })
+                    .map(DevCardUsage::YearOfPlentyOne),
+            )
             .chain(monopoly)
             .chain(roadbuild)
             .inspect(|_| {
@@ -598,6 +606,13 @@ pub fn first_legal_dev_card_usage(context: &PlayerDecisionContext<'_>) -> Option
         }
     }
 
+    if active.contains(UsableDevCard::YearOfPlenty) {
+        if let Some(resource) =
+            Resource::iter().find(|r| single_yop_allowed(&state.bank.resources, *r))
+        {
+            return Some(DevCardUsage::YearOfPlentyOne(resource));
+        }
+    }
     if active.contains(UsableDevCard::Monopoly)
         && let Some(resource) = Resource::iter().next()
     {
@@ -611,9 +626,52 @@ pub fn first_legal_dev_card_usage(context: &PlayerDecisionContext<'_>) -> Option
     None
 }
 
+pub fn required_road_building_count(
+    builds: &BoardBuildData,
+    player: PlayerId,
+    paths: &[Path],
+) -> usize {
+    if legal_k_road_extensions::<2>(builds, player, paths)
+        .next()
+        .is_some()
+    {
+        2
+    } else if legal_k_road_extensions::<1>(builds, player, paths)
+        .next()
+        .is_some()
+    {
+        1
+    } else {
+        0
+    }
+}
+
+/// Match Catanatron's one-card YOP choices: a requested pair can be short.
+pub fn single_yop_allowed(bank: &ResourceSet, resource: Resource) -> bool {
+    bank[resource] > 0 && (bank[resource] == 1 || Resource::iter().any(|r| bank[r] == 0))
+}
+
+pub fn legal_initial_roads(
+    context: &PlayerDecisionContext<'_>,
+    settlement: crate::topology::Intersection,
+) -> Vec<Path> {
+    settlement
+        .paths_arr()
+        .into_iter()
+        .filter(|p| {
+            context.public.board.paths().contains(p) && !context.public.builds.is_road_occupied(*p)
+        })
+        .collect()
+}
+
 pub fn legal_roadbuild_usages_iter<'a>(
     context: &'a PlayerDecisionContext<'_>,
 ) -> impl Iterator<Item = DevCardUsage> + 'a {
+    let required = required_road_building_count(
+        context.public.builds,
+        context.actor,
+        context.public.board.paths(),
+    );
     legal_k_road_extensions::<2>(
         context.public.builds,
         context.actor,
@@ -629,6 +687,11 @@ pub fn legal_roadbuild_usages_iter<'a>(
         .map(|[path]| DevCardUsage::RoadBuildOne(path)),
     )
     .chain(std::iter::once(DevCardUsage::RoadBuildSkip))
+    .filter(move |usage| match usage {
+        DevCardUsage::RoadBuild(_) => required == 2,
+        DevCardUsage::RoadBuildOne(_) => required == 1,
+        _ => required == 0,
+    })
 }
 
 pub fn legal_k_road_extensions_for_context<'a, 'b, const K: usize>(
@@ -940,6 +1003,20 @@ pub fn legal_bank_trade_at(
     None
 }
 
+fn bank_has_resource(context: &PlayerDecisionContext<'_>, resource: Resource) -> bool {
+    if let Some(search) = &context.search {
+        return search.state().bank.resources[resource] > 0;
+    }
+    match &context.public.bank.resources {
+        crate::gameplay::game::view::PublicBankResources::Exact(resources) => {
+            resources[resource] > 0
+        }
+        crate::gameplay::game::view::PublicBankResources::Approx(resources) => {
+            resources[resource] != crate::gameplay::primitives::bank::DeckFullnessLevel::Empty
+        }
+    }
+}
+
 fn resource_trades_at_rate_iter<'a>(
     context: &'a PlayerDecisionContext<'_>,
     kind: BankTradeKind,
@@ -952,7 +1029,7 @@ fn resource_trades_at_rate_iter<'a>(
             .filter(move |give| context.private.resources.has_enough(&(*give, rate).into()))
             .flat_map(move |give| {
                 Resource::iter()
-                    .filter(move |take| *take != give)
+                    .filter(move |take| *take != give && bank_has_resource(context, *take))
                     .map(move |take| BankTrade { give, take, kind })
             }),
     )
@@ -966,7 +1043,11 @@ fn resource_trades_count_at_rate(
     give_candidates
         .into_iter()
         .filter(|give| context.private.resources.has_enough(&(*give, rate).into()))
-        .map(|_| Resource::ALL.len() - 1)
+        .map(|give| {
+            Resource::iter()
+                .filter(|take| *take != give && bank_has_resource(context, *take))
+                .count()
+        })
         .sum()
 }
 
@@ -981,7 +1062,9 @@ fn resource_trade_at_rate(
         .into_iter()
         .filter(|give| context.private.resources.has_enough(&(*give, rate).into()))
     {
-        for take in Resource::iter().filter(|take| *take != give) {
+        for take in
+            Resource::iter().filter(|take| *take != give && bank_has_resource(context, *take))
+        {
             if *index == 0 {
                 return Some(BankTrade { give, take, kind });
             }
@@ -1699,6 +1782,28 @@ mod tests {
                 .collect::<Vec<_>>();
 
             assert_eq!(lazy, eager);
+        });
+    }
+
+    #[test]
+    fn bank_trade_iter_count_and_index_exclude_empty_bank_resources() {
+        let mut state = state_with_port_and_resources(
+            PortKind::Universal,
+            ResourceSet {
+                brick: 4,
+                ..ResourceSet::EMPTY
+            },
+        );
+        state.bank.resources.wood = 0;
+        with_decision_context(&state, P0, |context| {
+            let trades = legal_bank_trades(&context);
+            assert!(!trades.is_empty());
+            assert!(trades.iter().all(|trade| trade.take != Resource::Wood));
+            assert_eq!(legal_bank_trade_count(&context), trades.len());
+            for (i, trade) in trades.into_iter().enumerate() {
+                assert_eq!(legal_bank_trade_at(&context, i), Some(trade));
+            }
+            assert!(legal_bank_trade_at(&context, legal_bank_trade_count(&context)).is_none());
         });
     }
 

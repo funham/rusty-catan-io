@@ -1,3 +1,5 @@
+The `v0.1.0` rules snapshot includes the [Catanatron mapping](docs/catanatron.md) and [Colonist replay verification](docs/colonist-v0.1.md).
+
 # bot training
 cargo run -p catan-train -- \
   --iterations 10000 \

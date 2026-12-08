@@ -233,6 +233,7 @@ impl GameIndex {
                 self.refresh_build_legality_cache(state);
             }
             DevCardUsage::RoadBuildSkip
+            | DevCardUsage::YearOfPlentyOne(_)
             | DevCardUsage::YearOfPlenty(_)
             | DevCardUsage::Monopoly(_) => {}
         }

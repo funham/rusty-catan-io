@@ -64,6 +64,9 @@ pub fn initial_roads_for_settlement(
     legal: &LegalDecisionOptions,
     settlement: Intersection,
 ) -> Vec<Road> {
+    if !legal.initial_roads.is_empty() {
+        return legal.initial_roads.clone();
+    }
     legal
         .initial_placements
         .iter()

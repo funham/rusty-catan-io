@@ -299,13 +299,21 @@ fn handle_interactive_dev_card_action(
                 "select monopoly resource with left/right",
             )?
             .map(DevCardUsage::Monopoly),
-        PartialDevCardMode::YearOfPlenty => ui
-            .select_resource_pair(
-                model,
-                "year-of-plenty: ",
-                "select two year-of-plenty resources",
-            )?
-            .map(DevCardUsage::YearOfPlenty),
+        PartialDevCardMode::YearOfPlenty => {
+            let choices: Vec<_> = envelope
+                .legal
+                .dev_card_usages
+                .iter()
+                .copied()
+                .filter(|u| {
+                    matches!(
+                        u,
+                        DevCardUsage::YearOfPlenty(_) | DevCardUsage::YearOfPlentyOne(_)
+                    )
+                })
+                .collect();
+            ui.select_yop(model, &choices)?
+        }
     };
 
     Ok(match usage {
@@ -399,14 +407,14 @@ fn select_roadbuild_usage(
     let Some(Build::Road(second)) = ui.select_build_with_preview(
         model,
         second_options,
-        "roadbuild 2 (cancel to finish after 1): ",
+        "roadbuild 2 (required): ",
         vec![FieldPreview::Road {
             player_id: actor,
             road: first,
         }],
     )?
     else {
-        return Ok(Some(DevCardUsage::RoadBuildOne(first.path)));
+        return Ok(None);
     };
 
     Ok(Some(DevCardUsage::RoadBuild([first.path, second.path])))

@@ -213,7 +213,12 @@ impl RunStatsCollector {
                 self.stats.game_started += 1;
             }
             GameEvent::DecisionOpened(decision) => {
-                if !matches!(decision.kind, DecisionKind::InitialPlacement) {
+                if !matches!(
+                    decision.kind,
+                    DecisionKind::InitialPlacement
+                        | DecisionKind::InitialSettlement
+                        | DecisionKind::InitialRoad { .. }
+                ) {
                     self.stats.decision_requests += 1;
                 }
             }

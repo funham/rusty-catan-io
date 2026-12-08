@@ -1,3 +1,4 @@
+pub mod catanatron;
 pub mod config;
 pub mod host;
 pub mod logging;

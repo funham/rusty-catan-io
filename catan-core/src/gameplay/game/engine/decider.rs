@@ -72,7 +72,7 @@ fn decide_start(lifecycle: &EngineState) -> EventBatch {
         &mut events,
         &mut decisions,
         unstarted.setup_turn.get_turn_index(),
-        DecisionKind::InitialPlacement,
+        DecisionKind::InitialSettlement,
         DecisionLifetime::OneShot,
     );
     events
@@ -111,6 +111,12 @@ fn decide_setup_submit(
     };
 
     match command_for_decision(decision.kind, command) {
+        Some(DecisionCommand::InitialSettlement(pos)) => {
+            decide_initial_settlement(active, decision, pos, &mut events)
+        }
+        Some(DecisionCommand::InitialRoad(path)) => {
+            decide_initial_road(active, decision, path, context, &mut events)
+        }
         Some(DecisionCommand::InitialPlacement(command)) => {
             decide_initial_placement(active, decision, command, context, &mut events);
         }
@@ -142,7 +148,9 @@ fn decide_playing_submit(
     };
 
     match command_for_decision(decision.kind, command) {
-        Some(DecisionCommand::InitialPlacement(_)) => {
+        Some(DecisionCommand::InitialSettlement(_))
+        | Some(DecisionCommand::InitialRoad(_))
+        | Some(DecisionCommand::InitialPlacement(_)) => {
             reject(
                 &mut events,
                 DecisionToken::from(&decision),
@@ -231,6 +239,8 @@ fn resolve_submission(
 
 enum DecisionCommand {
     InitialPlacement(crate::gameplay::game::command::InitialPlacementCommand),
+    InitialSettlement(crate::topology::Intersection),
+    InitialRoad(crate::topology::Path),
     Regular(RegularCommand),
     OpenTrade {
         trade: PlayerTrade,
@@ -263,6 +273,12 @@ enum DecisionCommand {
 
 fn command_for_decision(kind: DecisionKind, command: PlayerCommand) -> Option<DecisionCommand> {
     match (kind, command) {
+        (DecisionKind::InitialSettlement, PlayerCommand::InitialSettlement(pos)) => {
+            Some(DecisionCommand::InitialSettlement(pos))
+        }
+        (DecisionKind::InitialRoad { .. }, PlayerCommand::InitialRoad(path)) => {
+            Some(DecisionCommand::InitialRoad(path))
+        }
         (DecisionKind::InitialPlacement, PlayerCommand::InitialPlacement(command)) => {
             Some(DecisionCommand::InitialPlacement(command))
         }
@@ -1009,6 +1025,12 @@ fn decide_use_dev_card(
         _ => None,
     };
     if let Some(roads) = roads {
+        let required = crate::gameplay::game::legal::required_road_building_count(
+            &active.game.builds,
+            player_id,
+            active.game.board.paths(),
+        );
+        let supplied = roads.iter().flatten().count();
         let mut candidate = active.game.clone();
         if candidate
             .players
@@ -1046,6 +1068,14 @@ fn decide_use_dev_card(
                 events.extend(effects);
                 return;
             }
+        }
+        if supplied != required {
+            reject_illegal(
+                events,
+                &decision,
+                "Road Building must place the maximum legal number of roads",
+            );
+            return;
         }
         events.extend(effects);
         let mut decisions = active.decisions();
@@ -1375,6 +1405,121 @@ fn decide_end_move(
         DecisionKind::InitCommand,
         DecisionLifetime::OneShot,
     );
+}
+
+fn decide_initial_settlement(
+    active: &SetupEngine,
+    decision: OpenDecision,
+    pos: crate::topology::Intersection,
+    events: &mut EventBatch,
+) {
+    if active.initial_settlement.is_some() || !active.table.board.intersections().contains(&pos) {
+        reject_illegal(
+            events,
+            &decision,
+            "invalid initial settlement phase or location",
+        );
+        return;
+    }
+    let mut builds = active.table.builds.clone();
+    if builds.try_init_settlement(decision.player_id, pos).is_err() {
+        reject_illegal(events, &decision, "invalid initial settlement");
+        return;
+    }
+    events.push(GameEvent::DecisionClosed {
+        decision_id: decision.id,
+    });
+    events.push(GameEvent::InitialSettlementBuilt {
+        player_id: decision.player_id,
+        settlement: pos,
+    });
+    if active.setup_turn.get_rounds_played() == 1 {
+        let resources = initial_resources(
+            &active.table.board,
+            Establishment {
+                vtx: pos,
+                stage: crate::gameplay::primitives::EstablishmentType::Settlement,
+            },
+        );
+        if !resources.is_empty() {
+            events.push(GameEvent::InitialResourcesGranted {
+                player_id: decision.player_id,
+                resources,
+            });
+        }
+    }
+    let mut decisions = active.decisions();
+    open_decision(
+        events,
+        &mut decisions,
+        decision.player_id,
+        DecisionKind::InitialRoad { settlement: pos },
+        DecisionLifetime::OneShot,
+    );
+}
+
+fn decide_initial_road(
+    active: &SetupEngine,
+    decision: OpenDecision,
+    path: crate::topology::Path,
+    context: DecisionContext,
+    events: &mut EventBatch,
+) {
+    let Some((owner, pos)) = active.initial_settlement else {
+        reject_illegal(events, &decision, "initial settlement is missing");
+        return;
+    };
+    if owner != decision.player_id || !active.table.board.paths().contains(&path) {
+        reject_illegal(events, &decision, "invalid initial road location");
+        return;
+    }
+    let mut builds = active.table.builds.clone();
+    if builds
+        .try_init_road(owner, pos, crate::gameplay::primitives::Road { path })
+        .is_err()
+    {
+        reject_illegal(events, &decision, "invalid initial road");
+        return;
+    }
+    events.push(GameEvent::DecisionClosed {
+        decision_id: decision.id,
+    });
+    events.push(GameEvent::InitialRoadBuilt {
+        player_id: owner,
+        road: crate::gameplay::primitives::Road { path },
+    });
+    let mut turn = active.setup_turn.clone();
+    turn.next();
+    let mut decisions = active.decisions();
+    if turn.get_rounds_played() < 2 {
+        open_decision(
+            events,
+            &mut decisions,
+            turn.get_turn_index(),
+            DecisionKind::InitialSettlement,
+            DecisionLifetime::OneShot,
+        );
+    } else {
+        let turn = turn.into_regular();
+        let turn_no = turn.get_turns_played();
+        if context.max_turns.is_some_and(|max| turn_no >= max) {
+            events.push(GameEvent::GameEnded {
+                result: GameResult::LimitReached { turns: turn_no },
+            });
+            return;
+        }
+        events.push(GameEvent::TurnStarted {
+            player_id: turn.get_turn_index(),
+            turn_no,
+        });
+        open_decision(
+            events,
+            &mut decisions,
+            turn.get_turn_index(),
+            DecisionKind::InitCommand,
+            DecisionLifetime::OneShot,
+        );
+    }
 }
 
 fn decide_initial_placement(

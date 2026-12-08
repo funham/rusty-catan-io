@@ -38,16 +38,28 @@ pub enum DecisionLifetime {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DecisionKind {
-    InitialPlacement,
+    InitialPlacement, // legacy compound snapshots
+    InitialSettlement,
+    InitialRoad {
+        settlement: crate::topology::Intersection,
+    },
     InitCommand,
     PostDiceCommand,
     PostDevCardCommand,
     RegularCommand,
     MoveRobber,
-    ChooseRobbedPlayer { robber_pos: Hex },
-    DiscardHalf { required: u16 },
-    TradeResponse { session: TradeSessionId },
-    TradeOwnerAction { session: TradeSessionId },
+    ChooseRobbedPlayer {
+        robber_pos: Hex,
+    },
+    DiscardHalf {
+        required: u16,
+    },
+    TradeResponse {
+        session: TradeSessionId,
+    },
+    TradeOwnerAction {
+        session: TradeSessionId,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]

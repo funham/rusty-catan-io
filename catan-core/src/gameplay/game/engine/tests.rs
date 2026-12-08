@@ -386,7 +386,7 @@ fn decider_start_emits_game_started_and_initial_decision() {
     assert!(matches!(events.as_slice(), [
         GameEvent::GameStarted,
         GameEvent::DecisionOpened(decision),
-    ] if decision.player_id() == 0 && matches!(decision.kind(), DecisionKind::InitialPlacement)));
+    ] if decision.player_id() == 0 && matches!(decision.kind(), DecisionKind::InitialSettlement)));
     assert!(!events.spilled());
 }
 
@@ -989,7 +989,7 @@ fn start_opens_one_shot_init_decision() {
     let decision = first_open_decision(&outputs);
 
     assert_eq!(decision.player_id(), 0);
-    assert!(matches!(decision.kind(), DecisionKind::InitialPlacement));
+    assert!(matches!(decision.kind(), DecisionKind::InitialSettlement));
 }
 
 #[test]
@@ -1022,7 +1022,7 @@ fn start_event_outputs_preserve_domain_event_order() {
             GameEvent::GameStarted,
             GameEvent::DecisionOpened(OpenDecision {
                 player_id: P0,
-                kind: DecisionKind::InitialPlacement,
+                kind: DecisionKind::InitialSettlement,
                 ..
             }),
         ]
@@ -1037,7 +1037,7 @@ fn start_emits_domain_decision_opened_event() {
         matches!(
             output_event(output),
             Some(GameEvent::DecisionOpened(decision))
-                if decision.player_id() == 0 && matches!(decision.kind(), DecisionKind::InitialPlacement)
+                if decision.player_id() == 0 && matches!(decision.kind(), DecisionKind::InitialSettlement)
         )
     }));
 }
@@ -1053,7 +1053,7 @@ fn characterization_start_event_order_is_stable() {
             GameEvent::GameStarted,
             GameEvent::DecisionOpened(OpenDecision {
                 player_id: P0,
-                kind: DecisionKind::InitialPlacement,
+                kind: DecisionKind::InitialSettlement,
                 ..
             }),
         ]
@@ -1230,7 +1230,7 @@ fn stale_decision_is_rejected_after_one_shot_closes() {
         submit(
             P0,
             decision.id(),
-            PlayerCommand::InitialPlacement(placement),
+            PlayerCommand::InitialSettlement(placement.settlement_pos()),
         ),
         &mut sink,
     );
@@ -1240,7 +1240,7 @@ fn stale_decision_is_rejected_after_one_shot_closes() {
         submit(
             P0,
             decision.id(),
-            PlayerCommand::InitialPlacement(placement),
+            PlayerCommand::InitialSettlement(placement.settlement_pos()),
         ),
         &mut stale_sink,
     );
@@ -2331,7 +2331,7 @@ fn initial_placement_with_disconnected_road_leaves_board_intact() {
 }
 
 #[test]
-fn road_building_command_can_place_one_free_road_or_skip() {
+fn road_building_rejects_voluntary_one_road_and_skip_when_two_are_legal() {
     use crate::gameplay::{
         field::state::BuildCollection,
         primitives::{BoardBuildData, Establishment, EstablishmentType},
@@ -2345,10 +2345,7 @@ fn road_building_command_can_place_one_free_road_or_skip() {
             .find(|p| *p != seed && game.board.paths().contains(p))
             .unwrap();
         let mut builds = (0..4)
-            .map(|_| BuildCollection {
-                roads: vec![],
-                establishments: vec![],
-            })
+            .map(|_| BuildCollection::default())
             .collect::<Vec<_>>();
         builds[0].roads.push(Road { path: seed });
         builds[0].establishments.push(Establishment {
@@ -2356,36 +2353,37 @@ fn road_building_command_can_place_one_free_road_or_skip() {
             stage: EstablishmentType::Settlement,
         });
         game.builds = BoardBuildData::from_build_collections(builds);
+        assert_eq!(
+            crate::gameplay::game::legal::required_road_building_count(
+                &game.builds,
+                P0,
+                game.board.paths()
+            ),
+            2
+        );
         let mut engine = GameEngine::new(game);
         give_active_dev_card(&mut engine, P0, UsableDevCard::RoadBuild);
-        let decision = engine.open_decision_for_test(P0, DecisionKind::RegularCommand);
+        let request = engine.open_decision_for_test(P0, DecisionKind::RegularCommand);
+        let before = serde_json::to_value(engine.table()).unwrap();
         let usage = if skip {
             DevCardUsage::RoadBuildSkip
         } else {
             DevCardUsage::RoadBuildOne(path)
         };
-        let transaction = engine
+        let result = engine
             .apply(submit(
                 P0,
-                decision.id(),
+                request.id(),
                 PlayerCommand::Regular(RegularCommand::UseDevCard(usage)),
             ))
             .unwrap();
         assert!(
-            !transaction
+            result
                 .events
                 .iter()
                 .any(|e| matches!(e, GameEvent::CommandRejected { .. }))
         );
-        assert_eq!(
-            engine.table().builds.by_player(P0).roads_count(),
-            1 + usize::from(!skip)
-        );
-        assert_eq!(
-            engine.table().players.get(P0).dev_cards().used[UsableDevCard::RoadBuild],
-            1
-        );
-        assert!(engine.table().players.get(P0).resources().is_empty());
+        assert_eq!(serde_json::to_value(engine.table()).unwrap(), before);
     }
 }
 
@@ -2424,4 +2422,357 @@ fn initial_road_requires_the_recorded_initial_settlement_and_survives_snapshot()
             })
             .is_err()
     );
+}
+
+#[test]
+fn split_setup_commands_replay_and_rebuild_index_at_every_boundary() {
+    let mut engine = GameEngine::from_init(SetupGameState::default(), RunOptions::default());
+    let initial = engine.snapshot();
+    let board = engine.table().board.clone();
+    let mut journal = engine.start().unwrap().events.to_vec();
+    let mut actors = Vec::new();
+    for _ in 0..8 {
+        let request = engine.pending_decisions().next().unwrap().clone();
+        assert_eq!(request.kind, DecisionKind::InitialSettlement);
+        actors.push(request.player_id.get());
+        let placement = engine.legal_initial_placements(request.player_id)[0];
+        let transaction = engine
+            .apply(submit(
+                request.player_id,
+                request.id,
+                PlayerCommand::InitialSettlement(placement.settlement_pos()),
+            ))
+            .unwrap();
+        assert!(!transaction.events.iter().any(|e| matches!(
+            e,
+            GameEvent::InitialRoadBuilt { .. } | GameEvent::CommandRejected { .. }
+        )));
+        journal.extend(transaction.events.iter().cloned());
+        let restored =
+            GameEngine::from_snapshot(engine.snapshot(), board.clone(), RunOptions::default());
+        assert_eq!(engine.index(), restored.index());
+        // Resume from the serialized state between the two decisions.
+        let snapshot =
+            serde_json::from_value(serde_json::to_value(engine.snapshot()).unwrap()).unwrap();
+        engine = GameEngine::from_snapshot(snapshot, board.clone(), RunOptions::default());
+        let road_request = engine.pending_decisions().next().unwrap().clone();
+        assert!(
+            matches!(road_request.kind,DecisionKind::InitialRoad{settlement} if settlement==placement.settlement_pos())
+        );
+        let before = serde_json::to_value(engine.table()).unwrap();
+        let invalid = engine
+            .table()
+            .board
+            .paths()
+            .iter()
+            .copied()
+            .find(|p| !p.intersections().contains(&placement.settlement_pos()))
+            .unwrap();
+        let rejected = engine
+            .apply(submit(
+                road_request.player_id,
+                road_request.id,
+                PlayerCommand::InitialRoad(invalid),
+            ))
+            .unwrap();
+        assert!(
+            rejected
+                .events
+                .iter()
+                .any(|e| matches!(e, GameEvent::CommandRejected { .. }))
+        );
+        assert_eq!(serde_json::to_value(engine.table()).unwrap(), before);
+        journal.extend(rejected.events.iter().cloned());
+        let transaction = engine
+            .apply(submit(
+                road_request.player_id,
+                road_request.id,
+                PlayerCommand::InitialRoad(placement.road_pos()),
+            ))
+            .unwrap();
+        assert!(
+            !transaction
+                .events
+                .iter()
+                .any(|e| matches!(e, GameEvent::CommandRejected { .. }))
+        );
+        journal.extend(transaction.events.iter().cloned());
+    }
+    assert_eq!(actors, vec![0, 1, 2, 3, 3, 2, 1, 0]);
+    assert!(matches!(
+        engine.pending_decisions().next().unwrap().kind,
+        DecisionKind::InitCommand
+    ));
+    let mut replay = GameEngine::from_snapshot(initial, board.clone(), RunOptions::default());
+    for event in journal {
+        replay.apply_event(&event).unwrap();
+        let restored =
+            GameEngine::from_snapshot(replay.snapshot(), board.clone(), RunOptions::default());
+        assert_eq!(replay.index(), restored.index());
+    }
+    assert_eq!(
+        serde_json::to_value(replay.snapshot()).unwrap(),
+        serde_json::to_value(engine.snapshot()).unwrap()
+    );
+}
+
+#[test]
+fn road_building_uses_all_remaining_pieces_or_zero_when_none() {
+    use crate::gameplay::{field::state::BuildCollection, primitives::BoardBuildData};
+    for pieces_used in [14, 15] {
+        let mut game = SetupGameState::default().finish();
+        let mut builds = (0..4)
+            .map(|_| BuildCollection::default())
+            .collect::<Vec<_>>();
+        builds[0].roads = game.board.paths()[..pieces_used]
+            .iter()
+            .map(|&path| Road { path })
+            .collect();
+        game.builds = BoardBuildData::from_build_collections(builds);
+        let required = crate::gameplay::game::legal::required_road_building_count(
+            &game.builds,
+            P0,
+            game.board.paths(),
+        );
+        assert_eq!(required, 15 - pieces_used);
+        let usage = if required == 0 {
+            DevCardUsage::RoadBuildSkip
+        } else {
+            let path = crate::gameplay::game::legal::legal_k_road_extensions::<1>(
+                &game.builds,
+                P0,
+                game.board.paths(),
+            )
+            .next()
+            .unwrap()[0];
+            DevCardUsage::RoadBuildOne(path)
+        };
+        let mut engine = GameEngine::new(game);
+        give_active_dev_card(&mut engine, P0, UsableDevCard::RoadBuild);
+        let request = engine.open_decision_for_test(P0, DecisionKind::RegularCommand);
+        let transaction = engine
+            .apply(submit(
+                P0,
+                request.id(),
+                PlayerCommand::Regular(RegularCommand::UseDevCard(usage)),
+            ))
+            .unwrap();
+        assert!(
+            !transaction
+                .events
+                .iter()
+                .any(|e| matches!(e, GameEvent::CommandRejected { .. }))
+        );
+        assert_eq!(engine.table().builds.by_player(P0).roads_count(), 15);
+        let restored = GameEngine::from_snapshot(
+            engine.snapshot(),
+            engine.table().board.clone(),
+            RunOptions::default(),
+        );
+        assert_eq!(engine.index(), restored.index());
+    }
+}
+
+#[test]
+fn single_yop_matches_upstream_shortage_options_and_is_replayable() {
+    use crate::gameplay::game::legal::single_yop_allowed;
+    for wood in 0..=2 {
+        for brick in 0..=2 {
+            for sheep in 0..=2 {
+                for wheat in 0..=2 {
+                    for ore in 0..=2 {
+                        let bank = ResourceSet {
+                            wood,
+                            brick,
+                            sheep,
+                            wheat,
+                            ore,
+                        };
+                        for r in Resource::iter() {
+                            // Independent enumeration of upstream's failed unordered pairs.
+                            let mut allowed = false;
+                            for i in 0..5 {
+                                for j in i..5 {
+                                    let a = Resource::ALL[i];
+                                    let b = Resource::ALL[j];
+                                    let mut pair = ResourceSet::EMPTY;
+                                    pair[a] += 1;
+                                    pair[b] += 1;
+                                    if !Resource::iter().all(|r| bank[r] >= pair[r])
+                                        && (r == a || r == b)
+                                        && bank[r] > 0
+                                    {
+                                        allowed = true;
+                                    }
+                                }
+                            }
+                            assert_eq!(single_yop_allowed(&bank, r), allowed);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut engine = GameEngine::new(SetupGameState::default().finish());
+    // One bank resource shortage exposes one-resource choices upstream.
+    engine.test_give_resources(
+        P1,
+        ResourceSet {
+            brick: 19,
+            ..ResourceSet::EMPTY
+        },
+    );
+    give_active_dev_card(&mut engine, P0, UsableDevCard::YearOfPlenty);
+    let request = engine.open_decision_for_test(P0, DecisionKind::RegularCommand);
+    let initial = engine.snapshot();
+    let transaction = engine
+        .apply(submit(
+            P0,
+            request.id(),
+            PlayerCommand::Regular(RegularCommand::UseDevCard(DevCardUsage::YearOfPlentyOne(
+                Resource::Wood,
+            ))),
+        ))
+        .unwrap();
+    assert!(
+        !transaction
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CommandRejected { .. }))
+    );
+    assert_eq!(engine.table().players.get(P0).resources().wood, 1);
+    assert_eq!(engine.table().bank.resources.wood, 18);
+    let mut replay =
+        GameEngine::from_snapshot(initial, engine.table().board.clone(), RunOptions::default());
+    for event in transaction.events {
+        replay.apply_event(&event).unwrap();
+    }
+    assert_eq!(
+        serde_json::to_value(replay.snapshot()).unwrap(),
+        serde_json::to_value(engine.snapshot()).unwrap()
+    );
+    let restored = GameEngine::from_snapshot(
+        engine.snapshot(),
+        engine.table().board.clone(),
+        RunOptions::default(),
+    );
+    assert_eq!(engine.index(), restored.index());
+}
+
+#[test]
+fn road_building_can_finish_the_game_after_the_first_road() {
+    use crate::gameplay::{
+        field::state::BuildCollection,
+        primitives::{BoardBuildData, Establishment, EstablishmentType},
+    };
+    let mut game = SetupGameState::default().finish();
+    let mut builds = (0..4)
+        .map(|_| BuildCollection::default())
+        .collect::<Vec<_>>();
+    let mut settlements = Vec::new();
+    for &vtx in game.board.intersections() {
+        if settlements
+            .iter()
+            .all(|other: &crate::topology::Intersection| !other.neighbors().contains(&vtx))
+        {
+            settlements.push(vtx);
+            if settlements.len() == 3 {
+                break;
+            }
+        }
+    }
+    let seed = settlements[0]
+        .paths_arr()
+        .into_iter()
+        .find(|p| game.board.paths().contains(p))
+        .unwrap();
+    builds[0].roads.push(Road { path: seed });
+    builds[0].establishments = settlements
+        .into_iter()
+        .map(|vtx| Establishment {
+            vtx,
+            stage: EstablishmentType::Settlement,
+        })
+        .collect();
+    game.builds = BoardBuildData::from_build_collections(builds);
+    let plan = crate::gameplay::game::legal::legal_k_road_extensions::<4>(
+        &game.builds,
+        P0,
+        game.board.paths(),
+    )
+    .find(|plan| {
+        let mut candidate = game.clone();
+        for path in plan {
+            candidate
+                .builds
+                .try_build(P0, Build::Road(Road { path: *path }))
+                .unwrap();
+        }
+        crate::gameplay::game::index::GameIndex::rebuild(&candidate).longest_road_lengths[0] == 5
+    })
+    .unwrap();
+    for path in &plan[..3] {
+        game.builds
+            .try_build(P0, Build::Road(Road { path: *path }))
+            .unwrap();
+    }
+    for _ in 0..5 {
+        game.players
+            .get_mut(P0)
+            .dev_cards_add(DevCardKind::VictoryPoint);
+    }
+    let mut engine = GameEngine::new(game);
+    give_active_dev_card(&mut engine, P0, UsableDevCard::RoadBuild);
+    assert_eq!(
+        crate::gameplay::game::legal::required_road_building_count(
+            &engine.table().builds,
+            P0,
+            engine.table().board.paths()
+        ),
+        2
+    );
+    let request = engine.open_decision_for_test(P0, DecisionKind::RegularCommand);
+    let transaction = engine
+        .apply(submit(
+            P0,
+            request.id(),
+            PlayerCommand::Regular(RegularCommand::UseDevCard(DevCardUsage::RoadBuildOne(
+                plan[3],
+            ))),
+        ))
+        .unwrap();
+    assert!(matches!(engine.result(), Some(GameResult::Win(P0))));
+    assert_eq!(
+        transaction
+            .events
+            .iter()
+            .filter(|e| matches!(e, GameEvent::FreeRoadBuilt { .. }))
+            .count(),
+        1
+    );
+    assert!(
+        !transaction
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CommandRejected { .. }))
+    );
+}
+
+#[test]
+fn road_building_zero_roads_when_the_network_has_no_legal_extension() {
+    let mut engine = GameEngine::new(SetupGameState::default().finish());
+    give_active_dev_card(&mut engine, P0, UsableDevCard::RoadBuild);
+    let request = engine.open_decision_for_test(P0, DecisionKind::RegularCommand);
+    let transaction = engine
+        .apply(submit(
+            P0,
+            request.id(),
+            PlayerCommand::Regular(RegularCommand::UseDevCard(DevCardUsage::RoadBuildSkip)),
+        ))
+        .unwrap();
+    assert!(!transaction.events.iter().any(|e| matches!(
+        e,
+        GameEvent::CommandRejected { .. } | GameEvent::FreeRoadBuilt { .. }
+    )));
+    assert!(engine.dev_card_used_this_turn());
 }

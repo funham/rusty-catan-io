@@ -16,10 +16,10 @@ use catan_core::{
             dev_card::{DevCardUsage, UsableDevCard},
             player::{PlayerId, player_ids},
             resource::{Resource, ResourceSet},
-            trade::{BankTrade, BankTradeKind},
+            trade::BankTrade,
         },
     },
-    topology::{Hex, HexIndex, Path},
+    topology::{Hex, HexIndex},
 };
 use rand::{
     Rng, RngExt, SeedableRng,
@@ -31,6 +31,7 @@ use smallvec::SmallVec;
 #[derive(Debug)]
 pub struct RandomAgent<R = SmallRng> {
     id: PlayerId,
+    pending_initial_road: Option<catan_core::topology::Path>,
     rng: R,
     attempted_trades: SmallVec<[(ResourceSet, ResourceSet); 16]>,
 }
@@ -58,6 +59,7 @@ impl<R> RandomAgent<R> {
         let id = id.into();
         Self {
             id,
+            pending_initial_road: None,
             rng,
             attempted_trades: SmallVec::new(),
         }
@@ -129,6 +131,20 @@ impl<R: Rng> BotPolicy for RandomAgent<R> {
         context: PlayerDecisionContext<'_>,
     ) -> Option<PlayerCommand> {
         match request.kind() {
+            DecisionKind::InitialSettlement => {
+                let placement = self.init_stage_action(context);
+                self.pending_initial_road = Some(placement.road_pos());
+                Some(PlayerCommand::InitialSettlement(placement.settlement_pos()))
+            }
+            DecisionKind::InitialRoad { settlement } => {
+                let roads = legal::legal_initial_roads(&context, settlement);
+                let path = self
+                    .pending_initial_road
+                    .take()
+                    .filter(|p| roads.contains(p))
+                    .or_else(|| roads.first().copied())?;
+                Some(PlayerCommand::InitialRoad(path))
+            }
             DecisionKind::InitialPlacement => Some(PlayerCommand::InitialPlacement(
                 self.init_stage_action(context),
             )),
@@ -370,69 +386,7 @@ pub fn rand_trade_owner_action(
 }
 
 fn rand_bank_trade(context: &PlayerDecisionContext<'_>, rng: &mut impl Rng) -> Option<BankTrade> {
-    let mut selected = None;
-    let mut seen = 0usize;
-
-    sample_resource_trades_at_rate(
-        context,
-        BankTradeKind::BankGeneric,
-        Resource::iter(),
-        4,
-        &mut selected,
-        &mut seen,
-        rng,
-    );
-
-    for port in context.public.ports_acquired_for(context.actor) {
-        match port {
-            catan_core::gameplay::primitives::PortKind::Special(resource) => {
-                sample_resource_trades_at_rate(
-                    context,
-                    BankTradeKind::PortSpecific,
-                    std::iter::once(*resource),
-                    2,
-                    &mut selected,
-                    &mut seen,
-                    rng,
-                );
-            }
-            catan_core::gameplay::primitives::PortKind::Universal => {
-                sample_resource_trades_at_rate(
-                    context,
-                    BankTradeKind::PortGeneric,
-                    Resource::iter(),
-                    3,
-                    &mut selected,
-                    &mut seen,
-                    rng,
-                );
-            }
-        }
-    }
-
-    selected
-}
-
-fn sample_resource_trades_at_rate(
-    context: &PlayerDecisionContext<'_>,
-    kind: BankTradeKind,
-    give_candidates: impl IntoIterator<Item = Resource>,
-    rate: u16,
-    selected: &mut Option<BankTrade>,
-    seen: &mut usize,
-    rng: &mut impl Rng,
-) {
-    for give in give_candidates
-        .into_iter()
-        .filter(|give| context.private.resources.has_enough(&(*give, rate).into()))
-    {
-        for take in Resource::iter().filter(|take| *take != give) {
-            *seen += 1;
-            if rng.random_range(0..*seen) == 0 {
-                *selected = Some(BankTrade { give, take, kind });
-            }
-        }
-    }
+    legal::legal_bank_trades_iter(context).choose(rng)
 }
 
 fn rand_dev_card_usage(
@@ -507,6 +461,16 @@ fn rand_dev_card_usage_of_kind(
                             .then_some(DevCardUsage::YearOfPlenty([first, second]))
                     })
                 })
+                .chain(
+                    Resource::iter()
+                        .filter(|&r| {
+                            catan_core::gameplay::game::legal::single_yop_allowed(
+                                &bank.resources,
+                                r,
+                            )
+                        })
+                        .map(DevCardUsage::YearOfPlentyOne),
+                )
                 .choose(rng)
         }
         UsableDevCard::RoadBuild => rand_roadbuild_usage(context, rng),
@@ -518,30 +482,7 @@ fn rand_roadbuild_usage(
     context: &PlayerDecisionContext<'_>,
     rng: &mut impl Rng,
 ) -> Option<DevCardUsage> {
-    let first = rand_road_extension_with_extra_roads(context, [], rng)?;
-    let second = rand_road_extension_with_extra_roads(context, [first], rng)?;
-    Some(DevCardUsage::RoadBuild([first, second]))
-}
-
-fn rand_road_extension_with_extra_roads<const N: usize>(
-    context: &PlayerDecisionContext<'_>,
-    extra_roads: [Path; N],
-    rng: &mut impl Rng,
-) -> Option<Path> {
-    context
-        .public
-        .board
-        .paths()
-        .iter()
-        .copied()
-        .filter(|path| {
-            context
-                .public
-                .builds
-                .can_place_road_with_extra_roads(context.actor, *path, &extra_roads)
-                .is_ok()
-        })
-        .choose(rng)
+    catan_core::gameplay::game::legal::legal_roadbuild_usages_iter(context).choose(rng)
 }
 
 pub fn rand_discard_half(

@@ -497,6 +497,10 @@ fn apply_dev_card_usage(
 ) -> Result<(), EngineApplyError> {
     match usage {
         DevCardUsage::Knight { .. } => Ok(()),
+        DevCardUsage::YearOfPlentyOne(resource) => active
+            .game
+            .transfer_from_bank((*resource).into(), player_id)
+            .map_err(|_| EngineApplyError::InvalidResourceTransfer),
         DevCardUsage::YearOfPlenty(resources) => {
             for resource in resources {
                 active
@@ -670,8 +674,8 @@ fn player_discarded(
         .game
         .transfer_to_bank(resources, player_id)
         .map_err(|_| EngineApplyError::InvalidResourceTransfer)?;
-    if active.pending_discards.first() == Some(&player_id) {
-        active.pending_discards.remove(0);
+    if let Some(index) = active.pending_discards.iter().position(|p| *p == player_id) {
+        active.pending_discards.remove(index);
     }
     Ok(())
 }

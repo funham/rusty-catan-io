@@ -432,12 +432,36 @@ impl TableState {
             return Err(DevCardUsageError::CardNotFoundInInventory);
         }
 
+        let road_count = match usage {
+            DevCardUsage::RoadBuild(_) => Some(2),
+            DevCardUsage::RoadBuildOne(_) => Some(1),
+            DevCardUsage::RoadBuildSkip => Some(0),
+            _ => None,
+        };
+        if let Some(count) = road_count {
+            let required = crate::gameplay::game::legal::required_road_building_count(
+                &self.builds,
+                user,
+                self.board.paths(),
+            );
+            if count != required {
+                return Err(DevCardUsageError::InvalidEdge);
+            }
+        }
         match &usage {
             DevCardUsage::Knight { rob_hex, robbed_id } => {
                 self.validate_robbers(*rob_hex, user, *robbed_id)?;
                 self.validate_stolen_resource(*robbed_id, stolen_resource)?;
             }
             DevCardUsage::YearOfPlenty(list) => self.validate_year_of_plenty(*list)?,
+            DevCardUsage::YearOfPlentyOne(resource) => {
+                if !crate::gameplay::game::legal::single_yop_allowed(
+                    &self.bank.resources,
+                    *resource,
+                ) {
+                    return Err(DevCardUsageError::BankIsShort);
+                }
+            }
             DevCardUsage::RoadBuild(poses) => {
                 self.validated_roadbuild_state(*poses, user)?;
             }
@@ -476,6 +500,11 @@ impl TableState {
         let stolen = match usage {
             DevCardUsage::Knight { rob_hex, robbed_id } => {
                 self.use_robbers(rob_hex, user, robbed_id, stolen_resource)?
+            }
+            DevCardUsage::YearOfPlentyOne(resource) => {
+                self.transfer_from_bank(resource.into(), user)
+                    .map_err(|_| DevCardUsageError::BankIsShort)?;
+                None
             }
             DevCardUsage::YearOfPlenty(list) => {
                 self.apply_year_of_plenty(list, user)?;

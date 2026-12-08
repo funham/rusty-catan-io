@@ -178,6 +178,9 @@ pub fn parse_cli_command(line: &str) -> Result<Option<CliCommand>, ParseCommandE
                     .map_err(|_| ParseCommandError::invalid("invalid robbed player id"))?,
             ),
         }))),
+        ["use", "yop", resource] | ["use", "year-of-plenty", resource] => Ok(Some(dev_usage(
+            DevCardUsage::YearOfPlentyOne(parse_resource(resource)?),
+        ))),
         ["use", "yop", first, second] | ["use", "year-of-plenty", first, second] => {
             Ok(Some(dev_usage(DevCardUsage::YearOfPlenty([
                 parse_resource(first)?,

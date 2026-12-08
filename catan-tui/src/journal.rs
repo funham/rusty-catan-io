@@ -360,6 +360,7 @@ fn dev_card_usage_label(usage: &DevCardUsage) -> String {
             Some(player_id) => format!("Knight against p{player_id}"),
             None => "Knight".to_owned(),
         },
+        DevCardUsage::YearOfPlentyOne(resource) => format!("Year of Plenty for {resource:?}"),
         DevCardUsage::YearOfPlenty([first, second]) => {
             format!("Year of Plenty for {first:?} and {second:?}")
         }

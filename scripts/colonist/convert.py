@@ -99,7 +99,7 @@ def convert(d):
                         if typ == 4 and not playing:
                             pos = pending_settlement.pop(c)
                             pending_settlement_index.pop(c)
-                            native.append(ev('InitialPlacementBuilt', player_id=p, settlement=pos, road={'path': path}))
+                            native.append(ev('InitialRoadBuilt', player_id=p, road={'path': path}))
                             setup_pairs += 1
                             if setup_pairs == 8:
                                 native.append(ev('TurnStarted', player_id=0, turn_no=0)); playing = True
@@ -114,6 +114,7 @@ def convert(d):
                         if typ == 4 and not playing:
                             pending_settlement[c] = pos
                             pending_settlement_index[c] = idx
+                            native.append(ev('InitialSettlementBuilt', player_id=p, settlement=pos))
                         else:
                             native.append(ev('Built', player_id=p, build={'Establishment': {
                                 'vtx': pos, 'stage': 'Settlement' if piece == 2 else 'City'}}))
@@ -153,8 +154,9 @@ def convert(d):
                 elif typ == 21:
                     if not dev_pending or dev_pending['card'] != 15: raise ValueError('YOP without play')
                     cards = t['cardEnums']
-                    if len(cards) != 2: raise ValueError(f'YOP requires {len(cards)} resources; native API requires two')
-                    native.append(ev('DevCardUsed', player_id=p, usage={'YearOfPlenty': [RES[v] for v in cards]})); dev_pending = None
+                    if len(cards) not in (1, 2): raise ValueError(f'unsupported YOP resource count: {len(cards)}')
+                    usage = {'YearOfPlentyOne': RES[cards[0]]} if len(cards) == 1 else {'YearOfPlenty': [RES[v] for v in cards]}
+                    native.append(ev('DevCardUsed', player_id=p, usage=usage)); dev_pending = None
                 elif typ == 86:
                     if not dev_pending or dev_pending['card'] != 13: raise ValueError('monopoly without play')
                     native.append(ev('DevCardUsed', player_id=p, usage={'Monopoly': RES[t['cardEnum']]})); dev_pending = None
@@ -206,8 +208,6 @@ def convert(d):
             error = {'source_index':idx,'reason':str(e)}
             break
     if not error and pending_settlement and dev_pending is None:
-        for c,pos in pending_settlement.items():
-            steps[pending_settlement_index[c]]['events'].insert(0,ev('InitialSettlementBuilt',player_id=pid[c],settlement=pos))
         steps[-1]['expected']=expected
         pending_settlement.clear()
     if not error and (pending_settlement or dev_pending):
