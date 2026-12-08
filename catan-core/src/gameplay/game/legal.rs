@@ -620,6 +620,15 @@ pub fn legal_roadbuild_usages_iter<'a>(
         context.public.board.paths(),
     )
     .map(DevCardUsage::RoadBuild)
+    .chain(
+        legal_k_road_extensions::<1>(
+            context.public.builds,
+            context.actor,
+            context.public.board.paths(),
+        )
+        .map(|[path]| DevCardUsage::RoadBuildOne(path)),
+    )
+    .chain(std::iter::once(DevCardUsage::RoadBuildSkip))
 }
 
 pub fn legal_k_road_extensions_for_context<'a, 'b, const K: usize>(

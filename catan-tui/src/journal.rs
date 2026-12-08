@@ -148,6 +148,18 @@ fn meaningful_event_entries(
             format!("turn {turn_no}: p{player_id} to play")
         }
         GameEvent::TurnEnded { player_id, .. } => format!("p{player_id} ended the turn"),
+        GameEvent::InitialSettlementBuilt {
+            player_id,
+            settlement,
+        } => {
+            format!(
+                "p{player_id} placed initial settlement {}",
+                intersection_label(*settlement)
+            )
+        }
+        GameEvent::InitialRoadBuilt { player_id, road } => {
+            format!("p{player_id} placed initial road {}", path_label(road.path))
+        }
         GameEvent::InitialPlacementBuilt {
             player_id,
             settlement,
@@ -190,6 +202,10 @@ fn meaningful_event_entries(
         GameEvent::DevCardBought { player_id } => {
             format!("p{player_id} bought a [?]")
         }
+        GameEvent::DevCardPlayed { player_id, card } => format!("p{player_id} played {card:?}"),
+        GameEvent::FreeRoadBuilt { player_id, road } => {
+            format!("p{player_id} built a free road {}", path_label(road.path))
+        }
         GameEvent::DevCardUsed { player_id, usage } => {
             format!("p{player_id} used {}", dev_card_usage_label(usage))
         }
@@ -204,13 +220,17 @@ fn meaningful_event_entries(
         }
         GameEvent::TradeOpened {
             proposer_id, offer, ..
-        } => format!(
-            "p{proposer_id} opened public trade: {}",
-            player_trade_label(offer)
-        ),
+        } => {
+            format!(
+                "p{proposer_id} opened public trade: {}",
+                player_trade_label(offer)
+            )
+        }
         GameEvent::TradeOfferAdded {
             player_id, offer, ..
-        } => format!("p{player_id} offered trade: {}", player_trade_label(offer)),
+        } => {
+            format!("p{player_id} offered trade: {}", player_trade_label(offer))
+        }
         GameEvent::TradeResponseUpdated {
             player_id,
             response,
@@ -230,29 +250,35 @@ fn meaningful_event_entries(
             offer_proposer_id,
             trade,
             ..
-        } => format!(
-            "p{proposer_id} traded {} with p{peer_id}",
-            completed_player_trade_label(*proposer_id, *offer_proposer_id, trade)
-        ),
+        } => {
+            format!(
+                "p{proposer_id} traded {} with p{peer_id}",
+                completed_player_trade_label(*proposer_id, *offer_proposer_id, trade)
+            )
+        }
         GameEvent::TradeCancelled { proposer_id, .. } => {
             format!("p{proposer_id} cancelled a trade")
         }
         GameEvent::PlayerDiscarded {
             player_id,
             resources,
-        } => format!(
-            "p{player_id} discarded {}",
-            resource_set_mini_marker_label(resources)
-        ),
+        } => {
+            format!(
+                "p{player_id} discarded {}",
+                resource_set_mini_marker_label(resources)
+            )
+        }
         GameEvent::RobberMoved {
             player_id,
             hex,
             robbed_id,
         } => match robbed_id {
-            Some(_) => format!(
-                "p{player_id} moved the robber to {}",
-                robber_hex_label(*hex, model)
-            ),
+            Some(_) => {
+                format!(
+                    "p{player_id} moved the robber to {}",
+                    robber_hex_label(*hex, model)
+                )
+            }
             None => format!(
                 "p{player_id} moved the robber to {}",
                 robber_hex_label(*hex, model)
@@ -284,10 +310,14 @@ fn event_player_id(event: &GameEvent) -> Option<PlayerId> {
     match event {
         GameEvent::TurnStarted { player_id, .. }
         | GameEvent::TurnEnded { player_id, .. }
+        | GameEvent::InitialSettlementBuilt { player_id, .. }
+        | GameEvent::InitialRoadBuilt { player_id, .. }
         | GameEvent::InitialPlacementBuilt { player_id, .. }
         | GameEvent::InitialResourcesGranted { player_id, .. }
         | GameEvent::DiceRolled { player_id, .. }
         | GameEvent::DevCardBought { player_id }
+        | GameEvent::DevCardPlayed { player_id, .. }
+        | GameEvent::FreeRoadBuilt { player_id, .. }
         | GameEvent::DevCardUsed { player_id, .. }
         | GameEvent::Built { player_id, .. }
         | GameEvent::BankTradeCompleted { player_id, .. }
@@ -333,7 +363,9 @@ fn dev_card_usage_label(usage: &DevCardUsage) -> String {
         DevCardUsage::YearOfPlenty([first, second]) => {
             format!("Year of Plenty for {first:?} and {second:?}")
         }
-        DevCardUsage::RoadBuild(_) => "Road Building".to_owned(),
+        DevCardUsage::RoadBuild(_)
+        | DevCardUsage::RoadBuildOne(_)
+        | DevCardUsage::RoadBuildSkip => "Road Building".to_owned(),
         DevCardUsage::Monopoly(resource) => format!("Monopoly for {resource:?}"),
     }
 }
@@ -683,7 +715,7 @@ mod tests {
                 &GameEvent::RobberMoved {
                     player_id: P0,
                     hex,
-                    robbed_id: Some(P1),
+                    robbed_id: Some(P1)
                 },
                 Some(&model),
             ),

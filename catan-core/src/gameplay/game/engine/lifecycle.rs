@@ -37,6 +37,8 @@ pub struct UnstartedEngine {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetupEngine {
+    #[serde(default)]
+    pub initial_settlement: Option<(PlayerId, crate::topology::Intersection)>,
     pub table: TableState,
     pub setup_turn: GameTurn<BackAndForthCycle>,
     #[serde(skip)]
@@ -58,6 +60,8 @@ pub struct PlayingEngine {
     pub pending_discards: PendingDiscards,
     #[serde(default)]
     pub dev_card_used_this_turn: bool,
+    #[serde(default)]
+    pub road_building_remaining: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,6 +79,7 @@ impl UnstartedEngine {
 
     pub fn into_setup(self) -> SetupEngine {
         SetupEngine {
+            initial_settlement: None,
             table: self.table,
             setup_turn: self.setup_turn,
             index: self.index,
@@ -105,6 +110,7 @@ impl SetupEngine {
             invalid_actions: self.invalid_actions,
             pending_discards: SmallVec::new(),
             dev_card_used_this_turn: false,
+            road_building_remaining: 0,
         }
     }
 }
@@ -142,6 +148,7 @@ impl EngineState {
             invalid_actions: 0,
             pending_discards: SmallVec::new(),
             dev_card_used_this_turn: false,
+            road_building_remaining: 0,
         }))
     }
 

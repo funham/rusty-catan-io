@@ -1001,6 +1001,91 @@ fn decide_use_dev_card(
         reject_illegal(events, &decision, "development card already used this turn");
         return;
     }
+    use crate::gameplay::primitives::dev_card::{DevCardUsage, UsableDevCard};
+    let roads = match usage {
+        DevCardUsage::RoadBuild([first, second]) => Some([Some(first), Some(second)]),
+        DevCardUsage::RoadBuildOne(first) => Some([Some(first), None]),
+        DevCardUsage::RoadBuildSkip => Some([None, None]),
+        _ => None,
+    };
+    if let Some(roads) = roads {
+        let mut candidate = active.game.clone();
+        if candidate
+            .players
+            .get_mut(player_id)
+            .dev_cards_move_to_used(UsableDevCard::RoadBuild)
+            .is_err()
+        {
+            reject_illegal(events, &decision, "Road Building card is unavailable");
+            return;
+        }
+        let mut effects = EventBatch::new();
+        effects.push(GameEvent::DecisionClosed {
+            decision_id: decision.id,
+        });
+        effects.push(GameEvent::DevCardPlayed {
+            player_id,
+            card: UsableDevCard::RoadBuild,
+        });
+        for path in roads.into_iter().flatten() {
+            let road = crate::gameplay::primitives::Road { path };
+            if candidate
+                .builds
+                .try_build(player_id, crate::gameplay::primitives::Build::Road(road))
+                .is_err()
+            {
+                reject_illegal(events, &decision, "invalid free road placement");
+                return;
+            }
+            effects.push(GameEvent::FreeRoadBuilt { player_id, road });
+            let index = GameIndex::rebuild(&candidate);
+            if GameQuery::new(&candidate, &index).player_has_won(player_id) {
+                effects.push(GameEvent::GameEnded {
+                    result: GameResult::Win(player_id),
+                });
+                events.extend(effects);
+                return;
+            }
+        }
+        events.extend(effects);
+        let mut decisions = active.decisions();
+        open_decision(
+            events,
+            &mut decisions,
+            player_id,
+            next_kind,
+            DecisionLifetime::OneShot,
+        );
+        return;
+    }
+    if matches!(
+        usage,
+        crate::gameplay::primitives::dev_card::DevCardUsage::Knight { .. }
+    ) {
+        let mut candidate = active.game.clone();
+        if candidate
+            .players
+            .get_mut(player_id)
+            .dev_cards_move_to_used(usage.card_kind())
+            .is_ok()
+        {
+            let index = GameIndex::rebuild(&candidate);
+            let query = GameQuery::new(&candidate, &index);
+            if query.player_has_won(player_id) {
+                events.push(GameEvent::DecisionClosed {
+                    decision_id: decision.id,
+                });
+                events.push(GameEvent::DevCardPlayed {
+                    player_id,
+                    card: usage.card_kind(),
+                });
+                events.push(GameEvent::GameEnded {
+                    result: GameResult::Win(player_id),
+                });
+                return;
+            }
+        }
+    }
     let mut candidate = active.game.clone();
     if candidate
         .use_dev_card(usage, player_id, context.stolen_resource)
@@ -1030,10 +1115,7 @@ fn decide_use_dev_card(
             });
         }
     }
-    if GameQuery::new(&candidate, &candidate_index)
-        .check_win_condition()
-        .is_some()
-    {
+    if GameQuery::new(&candidate, &candidate_index).player_has_won(player_id) {
         events.push(GameEvent::GameEnded {
             result: GameResult::Win(player_id),
         });
@@ -1081,7 +1163,8 @@ fn decide_buy_dev_card(active: &PlayingEngine, decision: OpenDecision, events: &
     });
     events.push(GameEvent::DevCardBought { player_id });
     events.push(GameEvent::DevCardDrawn { player_id, card });
-    if let Some(winner) = GameQuery::new(&candidate, &candidate_index).check_win_condition() {
+    if GameQuery::new(&candidate, &candidate_index).player_has_won(player_id) {
+        let winner = player_id;
         events.push(GameEvent::GameEnded {
             result: GameResult::Win(winner),
         });
@@ -1184,7 +1267,8 @@ fn decide_build(
         decision_id: decision.id,
     });
     events.push(GameEvent::Built { player_id, build });
-    if let Some(winner) = GameQuery::new(&candidate, &candidate_index).check_win_condition() {
+    if GameQuery::new(&candidate, &candidate_index).player_has_won(player_id) {
+        let winner = player_id;
         events.push(GameEvent::GameEnded {
             result: GameResult::Win(winner),
         });
@@ -1277,6 +1361,12 @@ fn decide_end_move(
         player_id: next_turn.get_turn_index(),
         turn_no: next_turn_no,
     });
+    if GameQuery::new(&active.game, &active.index).player_has_won(next_turn.get_turn_index()) {
+        events.push(GameEvent::GameEnded {
+            result: GameResult::Win(next_turn.get_turn_index()),
+        });
+        return;
+    }
     let mut decisions = active.decisions();
     open_decision(
         events,

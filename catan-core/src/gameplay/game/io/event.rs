@@ -18,7 +18,7 @@ use crate::{
         },
         primitives::{
             build::{Build, Road},
-            dev_card::{DevCardKind, DevCardUsage},
+            dev_card::{DevCardKind, DevCardUsage, UsableDevCard},
             player::PlayerId,
             resource::{Resource, ResourceSet},
             trade::{BankTrade, PlayerTrade},
@@ -136,6 +136,14 @@ pub enum GameEvent {
         player_id: PlayerId,
         turn_no: u64,
     },
+    InitialSettlementBuilt {
+        player_id: PlayerId,
+        settlement: Intersection,
+    },
+    InitialRoadBuilt {
+        player_id: PlayerId,
+        road: Road,
+    },
     InitialPlacementBuilt {
         player_id: PlayerId,
         settlement: Intersection,
@@ -158,6 +166,16 @@ pub enum GameEvent {
     DevCardDrawn {
         player_id: PlayerId,
         card: DevCardKind,
+    },
+    /// Consume the card before any subsequent choices or immediate victory.
+    DevCardPlayed {
+        player_id: PlayerId,
+        card: UsableDevCard,
+    },
+    /// A single free placement while resolving a Road Building card.
+    FreeRoadBuilt {
+        player_id: PlayerId,
+        road: Road,
     },
     DevCardUsed {
         player_id: PlayerId,

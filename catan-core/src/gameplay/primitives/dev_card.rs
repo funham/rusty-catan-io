@@ -353,6 +353,8 @@ pub enum DevCardUsage {
     },
     YearOfPlenty([Resource; 2]),
     RoadBuild([Path; 2]),
+    RoadBuildOne(Path),
+    RoadBuildSkip,
     Monopoly(Resource),
 }
 
@@ -361,7 +363,9 @@ impl DevCardUsage {
         match self {
             DevCardUsage::Knight { .. } => UsableDevCard::Knight,
             DevCardUsage::YearOfPlenty(_) => UsableDevCard::YearOfPlenty,
-            DevCardUsage::RoadBuild(_) => UsableDevCard::RoadBuild,
+            DevCardUsage::RoadBuild(_)
+            | DevCardUsage::RoadBuildOne(_)
+            | DevCardUsage::RoadBuildSkip => UsableDevCard::RoadBuild,
             DevCardUsage::Monopoly(_) => UsableDevCard::Monopoly,
         }
     }

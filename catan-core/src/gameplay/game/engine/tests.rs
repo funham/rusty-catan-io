@@ -878,7 +878,7 @@ fn regular_phase_knight_steals_after_bank_trade() {
             GameEvent::ResourceStolen {
                 player_id: P0,
                 robbed_id: P1,
-                resource: Resource::Brick,
+                resource: Resource::Brick
             }
         )
     }));
@@ -976,7 +976,7 @@ fn dev_card_use_resets_on_next_turn() {
             event,
             GameEvent::DevCardUsed {
                 player_id: P0,
-                usage: DevCardUsage::YearOfPlenty(_),
+                usage: DevCardUsage::YearOfPlenty(_)
             }
         )
     }));
@@ -1288,7 +1288,7 @@ fn buying_dev_card_emits_private_drawn_card_event() {
             output_event(output),
             Some(GameEvent::DevCardDrawn {
                 player_id: P0,
-                card: DevCardKind::VictoryPoint,
+                card: DevCardKind::VictoryPoint
             })
         )
     }));
@@ -2233,4 +2233,189 @@ fn submit_after_game_end_is_rejected_without_mutation() {
             } if token.player_id == P0
         )
     }));
+}
+
+#[test]
+fn winning_knight_command_finishes_before_validating_or_moving_the_robber() {
+    let mut game = SetupGameState::default().finish();
+    for _ in 0..8 {
+        game.players
+            .get_mut(P0)
+            .dev_cards_add(DevCardKind::VictoryPoint);
+    }
+    for _ in 0..3 {
+        game.players
+            .get_mut(P0)
+            .dev_cards_add(DevCardKind::Usable(UsableDevCard::Knight));
+    }
+    game.players.get_mut(P0).dev_cards_reset_queue();
+    for _ in 0..2 {
+        game.players
+            .get_mut(P0)
+            .dev_cards_move_to_used(UsableDevCard::Knight)
+            .unwrap();
+    }
+    let robber = game.board_state.robber_pos;
+    let mut engine = GameEngine::new(game);
+    let request = engine.open_decision_for_test(P0, DecisionKind::InitCommand);
+    let transaction = engine
+        .apply(submit(
+            P0,
+            request.id(),
+            PlayerCommand::InitCommand(InitCommand::UseDevCard(DevCardUsage::Knight {
+                rob_hex: robber,
+                robbed_id: None,
+            })),
+        ))
+        .unwrap();
+    assert!(matches!(engine.result(), Some(GameResult::Win(P0))));
+    assert!(!transaction.events.iter().any(|e| matches!(
+        e,
+        GameEvent::RobberMoved { .. } | GameEvent::ResourceStolen { .. }
+    )));
+    assert_eq!(engine.table().board_state.robber_pos, robber);
+}
+
+#[test]
+fn unavailable_knight_cannot_mutate_largest_army_or_player_inventory() {
+    let mut game = SetupGameState::default().finish();
+    for _ in 0..2 {
+        game.players
+            .get_mut(P0)
+            .dev_cards_add(DevCardKind::Usable(UsableDevCard::Knight));
+    }
+    game.players.get_mut(P0).dev_cards_reset_queue();
+    for _ in 0..2 {
+        game.players
+            .get_mut(P0)
+            .dev_cards_move_to_used(UsableDevCard::Knight)
+            .unwrap();
+    }
+    let before = serde_json::to_value(&game.players).unwrap();
+    assert!(
+        game.players
+            .get_mut(P0)
+            .dev_cards_move_to_used(UsableDevCard::Knight)
+            .is_err()
+    );
+    assert_eq!(serde_json::to_value(&game.players).unwrap(), before);
+}
+
+#[test]
+fn initial_placement_with_disconnected_road_leaves_board_intact() {
+    let mut init = SetupGameState::default();
+    let road = Road {
+        path: init.board.paths()[0],
+    };
+    let settlement = init
+        .board
+        .arrangement
+        .intersections()
+        .into_iter()
+        .find(|v| !road.path.intersections().contains(v))
+        .unwrap();
+    let before = serde_json::to_value(&init.builds).unwrap();
+    assert!(
+        init.builds
+            .try_init_place(
+                P0,
+                road,
+                crate::gameplay::primitives::Establishment {
+                    vtx: settlement,
+                    stage: crate::gameplay::primitives::EstablishmentType::Settlement
+                }
+            )
+            .is_err()
+    );
+    assert_eq!(serde_json::to_value(&init.builds).unwrap(), before);
+}
+
+#[test]
+fn road_building_command_can_place_one_free_road_or_skip() {
+    use crate::gameplay::{
+        field::state::BuildCollection,
+        primitives::{BoardBuildData, Establishment, EstablishmentType},
+    };
+    for skip in [false, true] {
+        let mut game = SetupGameState::default().finish();
+        let path = game.board.paths()[0];
+        let mut builds = (0..4)
+            .map(|_| BuildCollection {
+                roads: vec![],
+                establishments: vec![],
+            })
+            .collect::<Vec<_>>();
+        builds[0].establishments.push(Establishment {
+            vtx: path.intersections()[0],
+            stage: EstablishmentType::Settlement,
+        });
+        game.builds = BoardBuildData::from_build_collections(builds);
+        let mut engine = GameEngine::new(game);
+        give_active_dev_card(&mut engine, P0, UsableDevCard::RoadBuild);
+        let decision = engine.open_decision_for_test(P0, DecisionKind::RegularCommand);
+        let usage = if skip {
+            DevCardUsage::RoadBuildSkip
+        } else {
+            DevCardUsage::RoadBuildOne(path)
+        };
+        let transaction = engine
+            .apply(submit(
+                P0,
+                decision.id(),
+                PlayerCommand::Regular(RegularCommand::UseDevCard(usage)),
+            ))
+            .unwrap();
+        assert!(
+            !transaction
+                .events
+                .iter()
+                .any(|e| matches!(e, GameEvent::CommandRejected { .. }))
+        );
+        assert_eq!(
+            engine.table().builds.by_player(P0).roads_count(),
+            usize::from(!skip)
+        );
+        assert_eq!(
+            engine.table().players.get(P0).dev_cards().used[UsableDevCard::RoadBuild],
+            1
+        );
+        assert!(engine.table().players.get(P0).resources().is_empty());
+    }
+}
+
+#[test]
+fn initial_road_requires_the_recorded_initial_settlement_and_survives_snapshot() {
+    let mut engine = GameEngine::from_init(SetupGameState::default(), RunOptions::default());
+    engine.apply_event(&GameEvent::GameStarted).unwrap();
+    let road = Road {
+        path: engine.table().board.paths()[0],
+    };
+    let settlement = road.path.intersections()[0];
+    engine
+        .apply_event(&GameEvent::InitialSettlementBuilt {
+            player_id: P0,
+            settlement,
+        })
+        .unwrap();
+    let mut restored = GameEngine::from_snapshot(
+        engine.snapshot(),
+        engine.table().board.clone(),
+        RunOptions::default(),
+    );
+    restored
+        .apply_event(&GameEvent::InitialRoadBuilt {
+            player_id: P0,
+            road,
+        })
+        .unwrap();
+    assert_eq!(restored.table().builds.by_player(P0).settlements_count(), 1);
+    assert_eq!(restored.table().builds.by_player(P0).roads_count(), 1);
+    assert!(
+        restored
+            .apply_event(&GameEvent::InitialRoadBuilt {
+                player_id: P0,
+                road
+            })
+            .is_err()
+    );
 }

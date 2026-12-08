@@ -285,7 +285,7 @@ pub mod data {
     impl PlayerBuildData {
         pub const ROAD_LIMIT: usize = 15;
         pub const SETTLEMENT_LIMIT: usize = 5;
-        pub const CITY_LIMIT: usize = 5;
+        pub const CITY_LIMIT: usize = 4;
 
         pub fn generic_occupancy<Builds, BuildItem>(builds: Builds) -> IntersectionOccupancy
         where
@@ -349,7 +349,7 @@ pub mod data {
         }
 
         pub fn from_build_collections(players: Vec<BuildCollection>) -> Self {
-            Self {
+            let mut result = Self {
                 players: players
                     .into_iter()
                     .map(|player| PlayerBuildData {
@@ -360,7 +360,9 @@ pub mod data {
                     })
                     .collect(),
                 longest_road: None,
-            }
+            };
+            result.update_longest_road();
+            result
         }
 
         /* iterfaces */
@@ -418,7 +420,7 @@ pub mod data {
                     self.players[player_id.index()]
                         .roads
                         .insert_validated_edge(&road.path);
-                    self.update_longest_road(player_id);
+                    self.update_longest_road();
                     Ok(())
                 }
 
@@ -428,6 +430,7 @@ pub mod data {
                             .establishments
                             .insert(establishment)
                         {
+                            self.update_longest_road();
                             Ok(())
                         } else {
                             Err(BuildingError::Settlement())
@@ -761,76 +764,103 @@ pub mod data {
             })
         }
 
-        fn update_longest_road(&mut self, candidate: PlayerId) {
-            let candidate_len = self.players[candidate.index()]
-                .roads
-                .find_longest_trail_length();
-            if candidate_len < 5 {
-                return;
-            }
-
-            match self.longest_road {
-                Some(owner) => {
-                    let owner_len = self.players[owner.index()]
+        fn update_longest_road(&mut self) {
+            let lengths = self
+                .players_indexed()
+                .map(|(id, player)| {
+                    let blockers = self
+                        .players_indexed()
+                        .filter(|(other, _)| *other != id)
+                        .flat_map(|(_, data)| data.establishments.iter().map(|b| b.vtx))
+                        .collect::<crate::common::SmallSet<_, 32>>();
+                    player
                         .roads
-                        .find_longest_trail_length();
-                    if candidate_len > owner_len {
-                        self.longest_road = Some(candidate);
-                    }
-                }
-                None => {
-                    let tied = self
-                        .players
-                        .iter()
-                        .enumerate()
-                        .filter(|(id, player)| {
-                            *id != candidate
-                                && player.roads.find_longest_trail_length() == candidate_len
-                        })
-                        .any(|_| true);
-                    if !tied {
-                        self.longest_road = Some(candidate);
-                    }
-                }
+                        .find_longest_trail_length_with_blockers(&blockers)
+                        as u16
+                })
+                .collect::<smallvec::SmallVec<[_; 8]>>();
+            self.longest_road = crate::algorithm::longest_road_owner(self.longest_road, &lengths);
+        }
+
+        fn check_initial_settlement(
+            &self,
+            player: PlayerId,
+            settlement: Establishment,
+        ) -> Result<(), BuildingError> {
+            if settlement.stage != EstablishmentType::Settlement
+                || self.has_establishment_in_deadzone(settlement.vtx)
+            {
+                return Err(BuildingError::InitSettlement(settlement.vtx));
             }
+            if self[player].settlements_count() >= PlayerBuildData::SETTLEMENT_LIMIT {
+                return Err(BuildingError::SettlementLimit());
+            }
+            Ok(())
+        }
+
+        fn check_initial_road(
+            &self,
+            player: PlayerId,
+            settlement: Intersection,
+            road: Road,
+        ) -> Result<(), BuildingError> {
+            if self[player].roads_count() >= PlayerBuildData::ROAD_LIMIT {
+                return Err(BuildingError::RoadLimit());
+            }
+            if !road.path.intersections_iter().any(|v| v == settlement)
+                || self.is_road_occupied(road.path)
+            {
+                return Err(BuildingError::InitRoad(road.path));
+            }
+            Ok(())
+        }
+
+        pub fn try_init_settlement(
+            &mut self,
+            player: PlayerId,
+            settlement: Intersection,
+        ) -> Result<(), BuildingError> {
+            let establishment = Establishment {
+                vtx: settlement,
+                stage: EstablishmentType::Settlement,
+            };
+            self.check_initial_settlement(player, establishment)?;
+            self[player].establishments.insert(establishment);
+            self.update_longest_road();
+            Ok(())
+        }
+
+        pub fn try_init_road(
+            &mut self,
+            player: PlayerId,
+            settlement: Intersection,
+            road: Road,
+        ) -> Result<(), BuildingError> {
+            if !self[player]
+                .establishments
+                .iter()
+                .any(|e| e.vtx == settlement)
+            {
+                return Err(BuildingError::InitSettlement(settlement));
+            }
+            self.check_initial_road(player, settlement, road)?;
+            self[player].roads.insert_validated_edge(&road.path);
+            self.update_longest_road();
+            Ok(())
         }
 
         pub fn try_init_place(
             &mut self,
-            player_id: impl Into<PlayerId>,
+            player: impl Into<PlayerId>,
             road: Road,
-            establishment: Establishment,
+            settlement: Establishment,
         ) -> Result<(), BuildingError> {
-            let player_id = player_id.into();
-            if self.has_establishment_in_deadzone(establishment.vtx) {
-                return Err(BuildingError::InitSettlement(establishment.vtx));
-            }
-
-            if self.players[player_id.index()].settlements_count()
-                >= PlayerBuildData::SETTLEMENT_LIMIT
-            {
-                return Err(BuildingError::SettlementLimit());
-            }
-            if self.players[player_id.index()].roads_count() >= PlayerBuildData::ROAD_LIMIT {
-                return Err(BuildingError::RoadLimit());
-            }
-
-            self[player_id].establishments.insert(establishment);
-
-            let road_ok = road
-                .path
-                .intersections_iter()
-                .any(|v| v == establishment.vtx)
-                && !self.is_road_occupied(road.path);
-
-            if !road_ok {
-                log::error!("invalid initial road placement");
-                return Err(BuildingError::InitRoad(road.path));
-            }
-
-            self[player_id].roads.insert_validated_edge(&road.path);
-            self.update_longest_road(player_id);
-
+            let player = player.into();
+            self.check_initial_settlement(player, settlement)?;
+            self.check_initial_road(player, settlement.vtx, road)?;
+            self[player].establishments.insert(settlement);
+            self[player].roads.insert_validated_edge(&road.path);
+            self.update_longest_road();
             Ok(())
         }
     }
@@ -1204,7 +1234,7 @@ mod tests {
     }
 
     #[test]
-    fn city_limit_allows_fifth_city() {
+    fn city_limit_allows_fourth_city() {
         let vertices = h(0, 0).vertices_arr();
         let mut establishments = vertices
             .into_iter()
@@ -1220,7 +1250,7 @@ mod tests {
 
         builds
             .try_build(0, Build::Establishment(city(vertices[4])))
-            .expect("fifth city should be legal and win the game at controller level");
+            .expect("fourth city is the final city piece");
 
         assert_eq!(builds[P0].cities_count(), PlayerBuildData::CITY_LIMIT);
     }

@@ -137,16 +137,7 @@ impl RoadGraph {
 
         let mut max_length = 0;
         for start in 0..adjacency.len() {
-            let blocked_used = if blocked[start] { 1u64 << start } else { 0 };
-            Self::dfs_longest_trail_bitmask(
-                start,
-                0,
-                blocked_used,
-                0,
-                &adjacency,
-                &blocked,
-                &mut max_length,
-            );
+            Self::dfs_longest_trail_bitmask(start, 0, 0, &adjacency, &blocked, &mut max_length);
         }
 
         max_length
@@ -155,7 +146,6 @@ impl RoadGraph {
     fn dfs_longest_trail_bitmask(
         current: usize,
         visited_edges: u32,
-        blocked_used: u64,
         current_length: usize,
         adjacency: &[SmallVec<[(usize, usize); 3]>],
         blocked: &[bool],
@@ -172,19 +162,10 @@ impl RoadGraph {
             if visited_edges & edge_bit != 0 {
                 continue;
             }
-            let neighbor_blocked_bit = if blocked[neighbor] {
-                1u64 << neighbor
-            } else {
-                0
-            };
-            if neighbor_blocked_bit != 0 && blocked_used & neighbor_blocked_bit != 0 {
-                continue;
-            }
 
             Self::dfs_longest_trail_bitmask(
                 neighbor,
                 visited_edges | edge_bit,
-                blocked_used | neighbor_blocked_bit,
                 current_length + 1,
                 adjacency,
                 blocked,
@@ -433,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn opponent_blocker_splits_cycle_longest_trail() {
+    fn opponent_blocker_allows_cycle_to_start_and_end_at_distinct_sides() {
         let mut graph = RoadGraph::default();
 
         for n in h(0, 0).neighbors() {
@@ -443,7 +424,7 @@ mod tests {
         let blocker = path(h(0, 0), h(1, 0)).intersections()[0];
         assert_eq!(
             graph.find_longest_trail_length_with_blockers(&SmallSet::<_, 1>::from([blocker])),
-            5
+            6
         );
     }
 

@@ -215,7 +215,10 @@ impl TableState {
         let out_of_pieces = match build {
             Establishment(establishment) => match establishment.stage {
                 Settlement => self.builds.by_player(player_id).settlements_count() >= 5,
-                City => self.builds.by_player(player_id).cities_count() >= 5,
+                City => {
+                    self.builds.by_player(player_id).cities_count()
+                        >= crate::gameplay::primitives::build::PlayerBuildData::CITY_LIMIT
+                }
             },
             Road(_) => self.builds.by_player(player_id).roads_count() >= 15,
         };
@@ -438,6 +441,18 @@ impl TableState {
             DevCardUsage::RoadBuild(poses) => {
                 self.validated_roadbuild_state(*poses, user)?;
             }
+            DevCardUsage::RoadBuildOne(path) => {
+                self.builds
+                    .clone()
+                    .try_build(
+                        user,
+                        crate::gameplay::primitives::Build::Road(
+                            crate::gameplay::primitives::Road { path: *path },
+                        ),
+                    )
+                    .map_err(|_| DevCardUsageError::InvalidEdge)?;
+            }
+            DevCardUsage::RoadBuildSkip => {}
             DevCardUsage::Monopoly(_) => {
                 if stolen_resource.is_some() {
                     return Err(DevCardUsageError::InvalidRobbery);
@@ -470,6 +485,18 @@ impl TableState {
                 self.apply_roadbuild(poses, user)?;
                 None
             }
+            DevCardUsage::RoadBuildOne(path) => {
+                self.builds
+                    .try_build(
+                        user,
+                        crate::gameplay::primitives::Build::Road(
+                            crate::gameplay::primitives::Road { path },
+                        ),
+                    )
+                    .map_err(|_| DevCardUsageError::InvalidEdge)?;
+                None
+            }
+            DevCardUsage::RoadBuildSkip => None,
             DevCardUsage::Monopoly(resource) => {
                 self.use_monopoly(resource, user)?;
                 None

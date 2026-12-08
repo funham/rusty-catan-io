@@ -121,9 +121,11 @@ impl PlayerDataContainer {
         card: UsableDevCard,
     ) -> Result<(), DevCardDataPlayingError> {
         let player_id = player_id.into();
+        self.players[player_id.index()]
+            .dev_cards
+            .move_to_used(card)?;
         if card == UsableDevCard::Knight {
-            let candidate =
-                self.players[player_id.index()].dev_cards.used[UsableDevCard::Knight] + 1;
+            let candidate = self.players[player_id.index()].dev_cards.used[UsableDevCard::Knight];
             let number_to_beat = match self.best_army {
                 Some(id) => self.players[id.index()].dev_cards.used[UsableDevCard::Knight],
                 None => 2,
@@ -134,7 +136,7 @@ impl PlayerDataContainer {
             }
         }
 
-        self.players[player_id.index()].dev_cards.move_to_used(card)
+        Ok(())
     }
 
     pub fn get(&self, player_id: impl Into<PlayerId>) -> PlayerDataProxy<'_> {
