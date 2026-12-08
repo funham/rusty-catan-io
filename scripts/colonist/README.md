@@ -51,9 +51,12 @@ not used for release verification.
 
 Fixes include simultaneous resource-shortage handling, blocked-cycle endpoints,
 a single serialized Longest Road owner, active-turn victory, immediate winning
-Knights, partial Road Building, four city pieces, and atomic failed initial
+Knights, mandatory maximum-count Road Building, four city pieces, and atomic failed initial
 placements/card plays. Legacy compound event forms remain readable. New split
 events preserve source boundaries and can be persisted mid-placement.
+Live setup now uses separate settlement and road decisions. YOP accepts the
+pinned Catanatron fork's atomic one- or two-resource choice; see
+[`docs/catanatron.md`](../../docs/catanatron.md) for the executable mapping.
 
 Native regression fixtures under `catan-core/tests/fixtures` cover the original
 mismatches and check snapshot reconstruction after every event. The existing

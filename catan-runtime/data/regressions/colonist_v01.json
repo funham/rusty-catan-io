@@ -4,16 +4,16 @@
     "source_events": 20982856,
     "eligible": 40991,
     "complete": 40991,
-    "applied_events": 16924438,
+    "applied_events": 17251734,
     "checked_boundaries": 19802147,
     "complete_without_issues": 40991,
     "excluded_settings": 2956
   },
   "issue_counts": {},
-  "result_digest": "1a9de0d938bbf6c48ee8304f754fef789adbd20cca87d34e523bd9b0696a2577",
+  "result_digest": "e1496c070fc6b7afd4e0cfe53851144acd7a1572c6f8ce6f2f6e8791017b5b91",
   "archive_sha256": "fd8960ea49eec5c72cd281a9d77c58060f22b154a5181e6fca680b56deedf8a6",
   "archive_bytes": 730773483,
   "base_revision": "f869720d4340ed93cd6cf678aff505a8d0437cff",
-  "rules_commit": "35e12e6",
-  "verification": "Strict native event replay and independent state/rule comparisons, including final snapshot reconstruction. Unsupported settings are excluded explicitly."
+  "rules_commit": "cfbcfd2c7968f46bbba5ff798121f92abda1b36e",
+  "verification": "Strict native event replay and independent state/rule comparisons, including final snapshot reconstruction. Split setup events preserve source chronology. Unsupported settings are excluded explicitly; this does not establish full command-phase parity."
 }
