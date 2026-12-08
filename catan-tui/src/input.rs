@@ -384,23 +384,29 @@ fn select_roadbuild_usage(
 ) -> io::Result<Option<DevCardUsage>> {
     let model = &envelope.view;
     let first_options = roadbuild_first_options(&envelope.legal);
+    if first_options.is_empty() {
+        return Ok(Some(DevCardUsage::RoadBuildSkip));
+    }
     let Some(Build::Road(first)) = ui.select_build(model, first_options, "roadbuild 1: ")? else {
         return Ok(None);
     };
 
     let second_options = roadbuild_second_options(&envelope.legal, first.path);
+    if second_options.is_empty() {
+        return Ok(Some(DevCardUsage::RoadBuildOne(first.path)));
+    }
     let actor = model.actor.unwrap_or_default();
     let Some(Build::Road(second)) = ui.select_build_with_preview(
         model,
         second_options,
-        "roadbuild 2: ",
+        "roadbuild 2 (cancel to finish after 1): ",
         vec![FieldPreview::Road {
             player_id: actor,
             road: first,
         }],
     )?
     else {
-        return Ok(None);
+        return Ok(Some(DevCardUsage::RoadBuildOne(first.path)));
     };
 
     Ok(Some(DevCardUsage::RoadBuild([first.path, second.path])))

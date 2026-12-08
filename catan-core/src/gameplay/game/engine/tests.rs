@@ -2338,15 +2338,21 @@ fn road_building_command_can_place_one_free_road_or_skip() {
     };
     for skip in [false, true] {
         let mut game = SetupGameState::default().finish();
-        let path = game.board.paths()[0];
+        let seed = game.board.paths()[0];
+        let path = seed.intersections()[0]
+            .paths_arr()
+            .into_iter()
+            .find(|p| *p != seed && game.board.paths().contains(p))
+            .unwrap();
         let mut builds = (0..4)
             .map(|_| BuildCollection {
                 roads: vec![],
                 establishments: vec![],
             })
             .collect::<Vec<_>>();
+        builds[0].roads.push(Road { path: seed });
         builds[0].establishments.push(Establishment {
-            vtx: path.intersections()[0],
+            vtx: seed.intersections()[0],
             stage: EstablishmentType::Settlement,
         });
         game.builds = BoardBuildData::from_build_collections(builds);
@@ -2373,7 +2379,7 @@ fn road_building_command_can_place_one_free_road_or_skip() {
         );
         assert_eq!(
             engine.table().builds.by_player(P0).roads_count(),
-            usize::from(!skip)
+            1 + usize::from(!skip)
         );
         assert_eq!(
             engine.table().players.get(P0).dev_cards().used[UsableDevCard::RoadBuild],

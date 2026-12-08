@@ -3,6 +3,7 @@
 import argparse
 import collections
 import json
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -16,6 +17,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--build', action='store_true')
+    parser.add_argument('--golden', type=Path, help='Compare the verified report with a frozen corpus regression')
     args = parser.parse_args()
     if args.workers < 1:
         parser.error('--workers must be positive')
@@ -50,8 +52,14 @@ def main():
         counts.update(result['counts'])
         issues.update(result['issue_counts'])
         examples.update(result['examples'])
+    records=[]
+    for shard in range(args.workers):
+        with (out/f'shard-{shard}/results.jsonl').open() as stream:
+            records.extend(json.loads(line) for line in stream)
+    records.sort(key=lambda result:int(result['id']))
+    result_digest=hashlib.sha256(json.dumps(records,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     summary = {
-        'counts': dict(counts), 'issue_counts': dict(issues), 'examples': examples,
+        'counts': dict(counts), 'issue_counts': dict(issues), 'examples': examples, 'result_digest':result_digest,
         'workers': args.workers, 'engine_branch': subprocess.check_output(['git', 'branch', '--show-current'], cwd=ROOT, text=True).strip(),
         'engine_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         'harvest_mode': 'strict', 'selection': 'all archive files; unsupported settings recorded explicitly',
@@ -61,6 +69,11 @@ def main():
     print(json.dumps(summary, indent=2))
     if issues or counts.get('complete', 0) != counts.get('eligible', 0):
         raise SystemExit(1)
+    if args.golden:
+        golden=json.loads(args.golden.read_text())
+        for key in ['counts','issue_counts','result_digest']:
+            if golden[key]!=summary[key]:
+                raise SystemExit(f'corpus golden mismatch: {key}')
 
 
 if __name__ == '__main__':

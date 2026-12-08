@@ -187,6 +187,12 @@ pub fn parse_cli_command(line: &str) -> Result<Option<CliCommand>, ParseCommandE
         ["use", "monopoly", resource] => Ok(Some(dev_usage(DevCardUsage::Monopoly(
             parse_resource(resource)?,
         )))),
+        ["use", "roadbuild", "skip"] | ["use", "road-build", "skip"] => {
+            Ok(Some(dev_usage(DevCardUsage::RoadBuildSkip)))
+        }
+        ["use", "roadbuild", h1, h2] | ["use", "road-build", h1, h2] => Ok(Some(dev_usage(
+            DevCardUsage::RoadBuildOne(path_from_tokens(h1, h2)?),
+        ))),
         ["use", "roadbuild", h1, h2, h3, h4] | ["use", "road-build", h1, h2, h3, h4] => {
             Ok(Some(dev_usage(DevCardUsage::RoadBuild([
                 path_from_tokens(h1, h2)?,

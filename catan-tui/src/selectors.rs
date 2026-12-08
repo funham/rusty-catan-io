@@ -114,7 +114,7 @@ pub fn roadbuild_first_options(legal: &LegalDecisionOptions) -> Vec<Build> {
         .dev_card_usages
         .iter()
         .filter_map(|usage| match usage {
-            DevCardUsage::RoadBuild([first, _]) => Some(*first),
+            DevCardUsage::RoadBuild([first, _]) | DevCardUsage::RoadBuildOne(first) => Some(*first),
             _ => None,
         })
         .collect::<BTreeSet<_>>()
