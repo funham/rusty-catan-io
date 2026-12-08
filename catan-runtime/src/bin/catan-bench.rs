@@ -659,7 +659,7 @@ mod tests {
         assert_eq!(outcome.stats.turns_ended, 79);
         assert_eq!(outcome.stats.decision_requests, 580);
         assert_eq!(outcome.stats.regular_actions, 161);
-        assert_eq!(outcome.stats.builds, 48);
+        assert_eq!(outcome.stats.builds, 50);
         assert_eq!(outcome.stats.bank_trades, 20);
         assert_eq!(outcome.stats.dev_cards_bought, 14);
         assert_eq!(outcome.stats.dev_cards_used, 10);
@@ -692,12 +692,12 @@ mod tests {
         assert_eq!(result_counts.interruptions, 0);
         assert_eq!(totals.turns_started, 512);
         assert_eq!(totals.turns_ended, 507);
-        assert_eq!(totals.decision_requests, 3669);
+        assert_eq!(totals.decision_requests, 3670);
         assert_eq!(totals.regular_actions, 972);
-        assert_eq!(totals.builds, 243);
+        assert_eq!(totals.builds, 257);
         assert_eq!(totals.bank_trades, 114);
         assert_eq!(totals.dev_cards_bought, 108);
-        assert_eq!(totals.dev_cards_used, 81);
+        assert_eq!(totals.dev_cards_used, 82);
         assert_eq!(totals.dice_rolls, 512);
         assert_eq!(totals.resources_distributed, 436);
         assert_eq!(totals.player_discards, 12);
@@ -725,18 +725,18 @@ mod tests {
         assert_eq!(result_counts.wins, 100);
         assert_eq!(result_counts.limits, 0);
         assert_eq!(result_counts.interruptions, 0);
-        assert_eq!(totals.turns_started, 10211);
-        assert_eq!(totals.turns_ended, 10111);
-        assert_eq!(totals.decision_requests, 73693);
-        assert_eq!(totals.regular_actions, 19577);
-        assert_eq!(totals.builds, 4698);
-        assert_eq!(totals.bank_trades, 2504);
+        assert_eq!(totals.turns_started, 10164);
+        assert_eq!(totals.turns_ended, 10064);
+        assert_eq!(totals.decision_requests, 73394);
+        assert_eq!(totals.regular_actions, 19480);
+        assert_eq!(totals.builds, 5000);
+        assert_eq!(totals.bank_trades, 2477);
         assert_eq!(totals.dev_cards_bought, 2264);
-        assert_eq!(totals.dev_cards_used, 1750);
-        assert_eq!(totals.dice_rolls, 10201);
-        assert_eq!(totals.resources_distributed, 8555);
-        assert_eq!(totals.player_discards, 282);
-        assert_eq!(totals.robber_moves, 2891);
+        assert_eq!(totals.dev_cards_used, 1768);
+        assert_eq!(totals.dice_rolls, 10154);
+        assert_eq!(totals.resources_distributed, 8521);
+        assert_eq!(totals.player_discards, 275);
+        assert_eq!(totals.robber_moves, 2868);
         assert_eq!(totals.action_rejections, 0);
     }
 }

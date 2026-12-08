@@ -1,0 +1,72 @@
+{
+  "seed": 0,
+  "seed_stride": 1,
+  "batches": {
+    "1": {
+      "result_counts": {
+        "wins": 1,
+        "limits": 0,
+        "interruptions": 0
+      },
+      "totals": {
+        "turns_started": 80,
+        "turns_ended": 79,
+        "decision_requests": 580,
+        "regular_actions": 161,
+        "builds": 50,
+        "bank_trades": 20,
+        "dev_cards_bought": 14,
+        "dev_cards_used": 10,
+        "dice_rolls": 80,
+        "resources_distributed": 71,
+        "player_discards": 1,
+        "robber_moves": 16,
+        "action_rejections": 0
+      }
+    },
+    "5": {
+      "result_counts": {
+        "wins": 5,
+        "limits": 0,
+        "interruptions": 0
+      },
+      "totals": {
+        "turns_started": 512,
+        "turns_ended": 507,
+        "decision_requests": 3670,
+        "regular_actions": 972,
+        "builds": 257,
+        "bank_trades": 114,
+        "dev_cards_bought": 108,
+        "dev_cards_used": 82,
+        "dice_rolls": 512,
+        "resources_distributed": 436,
+        "player_discards": 12,
+        "robber_moves": 135,
+        "action_rejections": 0
+      }
+    },
+    "100": {
+      "result_counts": {
+        "wins": 100,
+        "limits": 0,
+        "interruptions": 0
+      },
+      "totals": {
+        "turns_started": 10164,
+        "turns_ended": 10064,
+        "decision_requests": 73394,
+        "regular_actions": 19480,
+        "builds": 5000,
+        "bank_trades": 2477,
+        "dev_cards_bought": 2264,
+        "dev_cards_used": 1768,
+        "dice_rolls": 10154,
+        "resources_distributed": 8521,
+        "player_discards": 275,
+        "robber_moves": 2868,
+        "action_rejections": 0
+      }
+    }
+  }
+}
