@@ -1,18 +1,23 @@
 use std::{
     collections::BTreeMap,
+    fmt,
     ops::{Index, IndexMut},
 };
 
 use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
 
 use crate::{
     common::SmallSet,
+    constants,
     gameplay::primitives::{PortKind, Tile},
     math::dice::{DiceRoll, TileNum},
     topology::{Hex, HexIndex, Intersection, Path, SignedAxis},
 };
 
 pub type PortMap = BTreeMap<PortPos, PortKind>;
+pub(crate) const BOARD_TILES_INLINE: usize = constants::field::MAX_INLINE_FIELD_SIZE;
+pub(crate) type BoardTiles = SmallVec<[Tile; BOARD_TILES_INLINE]>;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PortPos {
@@ -33,19 +38,33 @@ impl PortPos {
 #[derive(Debug, Clone)]
 pub struct BoardArrangement {
     field_radius: u8,
-    tiles: Vec<Tile>,
+    tiles: BoardTiles,
     port_map: PortMap,
 }
 
 #[derive(Debug)]
 pub enum BoardArrangementError {
     InconsistentSizes(String),
+    MissingDesert,
+    WrongTerrainLayerSize { expected: usize, actual: usize },
+    WrongNumberLayerSize { expected: usize, actual: usize },
+    WrongPortLayerSize { expected: usize, actual: usize },
+    InvalidDesertCount { expected: usize, actual: usize },
+    AdjacentRedNumbers,
+    CannotPlaceRedNumbers,
+    UnsupportedPortPosition(PortPos),
+}
+
+impl fmt::Display for BoardArrangementError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
 }
 
 impl BoardArrangement {
     pub fn try_build(
         field_radius: u8,
-        tiles: Vec<Tile>,
+        tiles: BoardTiles,
         ports_info: PortMap,
     ) -> Result<Self, BoardArrangementError> {
         if HexIndex::spiral_start_of_ring(field_radius as usize + 1) != tiles.len() {

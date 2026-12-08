@@ -123,11 +123,11 @@ impl FieldIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gameplay::field::ser::standard_4p_arrangement;
+    use crate::gameplay::field::layout::standard_arrangement;
 
     #[test]
     fn path_set_matches_paths_slice() {
-        let index = FieldIndex::new(&standard_4p_arrangement());
+        let index = FieldIndex::new(&standard_arrangement());
         let from_slice = index.paths().iter().copied().collect::<PathSet>();
 
         assert_eq!(index.path_set(), &from_slice);
@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn incident_paths_are_valid_board_paths_touching_intersection() {
-        let index = FieldIndex::new(&standard_4p_arrangement());
+        let index = FieldIndex::new(&standard_arrangement());
 
         for &intersection in index.intersections() {
             let incident = index.incident_paths(intersection);

@@ -10,7 +10,7 @@ use crate::gameplay::{
     },
     primitives::{
         build::{Build, Establishment, EstablishmentType, Road},
-        dev_card::{DevCardKind, DevCardUsage},
+        dev_card::{DevCardKind, DevCardUsage, UsableDevCard},
         player::{PlayerId, player_ids},
         resource::{Resource, ResourceSet},
         trade::{BankTrade, PlayerTrade},
@@ -42,7 +42,9 @@ pub fn apply_event(lifecycle: &mut EngineState, event: &GameEvent) -> Result<(),
             counts_toward_limit,
             ..
         } => command_rejected(lifecycle, *counts_toward_limit),
-        GameEvent::InitialPlacementBuilt { .. }
+        GameEvent::InitialSettlementBuilt { .. }
+        | GameEvent::InitialRoadBuilt { .. }
+        | GameEvent::InitialPlacementBuilt { .. }
         | GameEvent::InitialResourcesGranted { .. }
         | GameEvent::TurnStarted { .. } => apply_setup_or_playing(lifecycle, event),
         _ => apply_current_phase(lifecycle, event),
@@ -117,6 +119,9 @@ fn apply_playing(active: &mut PlayingEngine, event: &GameEvent) -> Result<(), En
         GameEvent::DecisionOpened(decision) => decision_opened(active, decision),
         GameEvent::DecisionClosed { decision_id } => decision_closed(active, *decision_id),
         GameEvent::CommandRejected { .. } => {}
+        GameEvent::InitialSettlementBuilt { .. } | GameEvent::InitialRoadBuilt { .. } => {
+            return Err(EngineApplyError::WrongState);
+        }
         GameEvent::InitialPlacementBuilt {
             player_id,
             settlement,
@@ -138,6 +143,23 @@ fn apply_playing(active: &mut PlayingEngine, event: &GameEvent) -> Result<(), En
         GameEvent::Built { player_id, build } => built(active, *player_id, *build)?,
         GameEvent::DevCardBought { player_id } => dev_card_bought(active, *player_id)?,
         GameEvent::DevCardDrawn { player_id, card } => dev_card_drawn(active, *player_id, *card)?,
+        GameEvent::DevCardPlayed { player_id, card } => dev_card_played(active, *player_id, *card)?,
+        GameEvent::FreeRoadBuilt { player_id, road } => {
+            if active.road_building_remaining == 0
+                || active.game.turn.get_turn_index() != *player_id
+            {
+                return Err(EngineApplyError::InvalidDevCardUse);
+            }
+            active
+                .game
+                .builds
+                .try_build(*player_id, Build::Road(*road))
+                .map_err(|_| EngineApplyError::InvalidBuild)?;
+            active.road_building_remaining -= 1;
+            active
+                .index
+                .refresh_after_build(&active.game, *player_id, Build::Road(*road));
+        }
         GameEvent::DevCardUsed { player_id, usage } => dev_card_used(active, *player_id, usage)?,
         GameEvent::BankTradeCompleted { player_id, trade } => {
             bank_trade_completed(active, *player_id, *trade)?
@@ -203,6 +225,46 @@ fn apply_setup(active: &mut SetupEngine, event: &GameEvent) -> Result<(), Engine
         GameEvent::DecisionOpened(decision) => setup_decision_opened(active, decision),
         GameEvent::DecisionClosed { decision_id } => {
             active.pending.close(*decision_id);
+        }
+        GameEvent::InitialSettlementBuilt {
+            player_id,
+            settlement,
+        } => {
+            if active.initial_settlement.is_some()
+                || active.setup_turn.get_turn_index() != *player_id
+                || !active
+                    .table
+                    .board
+                    .arrangement
+                    .intersections()
+                    .into_iter()
+                    .any(|v| v == *settlement)
+            {
+                return Err(EngineApplyError::InvalidInitialPlacement);
+            }
+            active
+                .table
+                .builds
+                .try_init_settlement(*player_id, *settlement)
+                .map_err(|_| EngineApplyError::InvalidInitialPlacement)?;
+            active.initial_settlement = Some((*player_id, *settlement));
+            active.index = GameIndex::rebuild_table(&active.table);
+        }
+        GameEvent::InitialRoadBuilt { player_id, road } => {
+            let Some((owner, settlement)) = active.initial_settlement else {
+                return Err(EngineApplyError::InvalidInitialPlacement);
+            };
+            if owner != *player_id || !active.table.board.paths().contains(&road.path) {
+                return Err(EngineApplyError::InvalidInitialPlacement);
+            }
+            active
+                .table
+                .builds
+                .try_init_road(*player_id, settlement, *road)
+                .map_err(|_| EngineApplyError::InvalidInitialPlacement)?;
+            active.initial_settlement = None;
+            active.setup_turn.next();
+            active.index = GameIndex::rebuild_table(&active.table);
         }
         GameEvent::InitialPlacementBuilt {
             player_id,
@@ -329,6 +391,7 @@ fn resource_stolen(
 #[inline]
 fn turn_started(active: &mut PlayingEngine, player_id: PlayerId) {
     active.dev_card_used_this_turn = false;
+    active.road_building_remaining = 0;
     active
         .game
         .players
@@ -388,10 +451,10 @@ fn dev_card_drawn(
 }
 
 #[inline]
-fn dev_card_used(
+fn dev_card_played(
     active: &mut PlayingEngine,
     player_id: PlayerId,
-    usage: &DevCardUsage,
+    card: UsableDevCard,
 ) -> Result<(), EngineApplyError> {
     if active.dev_card_used_this_turn {
         return Err(EngineApplyError::InvalidDevCardUse);
@@ -400,13 +463,29 @@ fn dev_card_used(
         .game
         .players
         .get_mut(player_id)
-        .dev_cards_move_to_used(usage.card_kind())
+        .dev_cards_move_to_used(card)
         .map_err(|_| EngineApplyError::InvalidDevCardUse)?;
+    active.dev_card_used_this_turn = true;
+    active.road_building_remaining = if card == UsableDevCard::RoadBuild {
+        2
+    } else {
+        0
+    };
+    active.index.largest_army_owner = active.game.players.best_army();
+    Ok(())
+}
+
+fn dev_card_used(
+    active: &mut PlayingEngine,
+    player_id: PlayerId,
+    usage: &DevCardUsage,
+) -> Result<(), EngineApplyError> {
+    dev_card_played(active, player_id, usage.card_kind())?;
     apply_dev_card_usage(active, player_id, usage)?;
     active
         .index
         .refresh_after_dev_card(&active.game, player_id, usage);
-    active.dev_card_used_this_turn = true;
+    active.road_building_remaining = 0;
     Ok(())
 }
 
@@ -418,6 +497,10 @@ fn apply_dev_card_usage(
 ) -> Result<(), EngineApplyError> {
     match usage {
         DevCardUsage::Knight { .. } => Ok(()),
+        DevCardUsage::YearOfPlentyOne(resource) => active
+            .game
+            .transfer_from_bank((*resource).into(), player_id)
+            .map_err(|_| EngineApplyError::InvalidResourceTransfer),
         DevCardUsage::YearOfPlenty(resources) => {
             for resource in resources {
                 active
@@ -437,6 +520,15 @@ fn apply_dev_card_usage(
             }
             Ok(())
         }
+        DevCardUsage::RoadBuildOne(path) => {
+            active
+                .game
+                .builds
+                .try_build(player_id, Build::Road(Road { path: *path }))
+                .map_err(|_| EngineApplyError::InvalidBuild)?;
+            Ok(())
+        }
+        DevCardUsage::RoadBuildSkip => Ok(()),
         DevCardUsage::Monopoly(resource) => {
             for other_id in player_ids(active.game.players.count()) {
                 if other_id == player_id {
@@ -582,8 +674,8 @@ fn player_discarded(
         .game
         .transfer_to_bank(resources, player_id)
         .map_err(|_| EngineApplyError::InvalidResourceTransfer)?;
-    if active.pending_discards.first() == Some(&player_id) {
-        active.pending_discards.remove(0);
+    if let Some(index) = active.pending_discards.iter().position(|p| *p == player_id) {
+        active.pending_discards.remove(index);
     }
     Ok(())
 }

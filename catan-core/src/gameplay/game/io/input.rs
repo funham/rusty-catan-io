@@ -21,6 +21,8 @@ pub enum GameInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PlayerCommand {
     InitialPlacement(InitialPlacementCommand),
+    InitialSettlement(crate::topology::Intersection),
+    InitialRoad(crate::topology::Path),
     InitCommand(InitCommand),
     PostDice(PostDiceCommand),
     PostDevCard(PostDevCardCommand),
@@ -136,6 +138,18 @@ impl DecisionRequest {
 
     pub fn respond_command(&self, command: PlayerCommand) -> Option<DecisionResponse> {
         match (self.kind, command) {
+            (DecisionKind::InitialSettlement, PlayerCommand::InitialSettlement(pos)) => {
+                Some(DecisionResponse {
+                    token: self.token,
+                    command: PlayerCommand::InitialSettlement(pos),
+                })
+            }
+            (DecisionKind::InitialRoad { .. }, PlayerCommand::InitialRoad(path)) => {
+                Some(DecisionResponse {
+                    token: self.token,
+                    command: PlayerCommand::InitialRoad(path),
+                })
+            }
             (DecisionKind::InitialPlacement, PlayerCommand::InitialPlacement(command)) => {
                 self.respond_initial_placement(command)
             }

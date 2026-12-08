@@ -655,18 +655,18 @@ mod tests {
         let outcome = run_one_game(&config, 0, None).unwrap();
 
         assert!(matches!(outcome.result, GameResult::Win(_)));
-        assert_eq!(outcome.stats.turns_started, 100);
-        assert_eq!(outcome.stats.turns_ended, 99);
-        assert_eq!(outcome.stats.decision_requests, 790);
-        assert_eq!(outcome.stats.regular_actions, 209);
-        assert_eq!(outcome.stats.builds, 53);
-        assert_eq!(outcome.stats.bank_trades, 32);
-        assert_eq!(outcome.stats.dev_cards_bought, 25);
-        assert_eq!(outcome.stats.dev_cards_used, 20);
-        assert_eq!(outcome.stats.dice_rolls, 100);
-        assert_eq!(outcome.stats.resources_distributed, 87);
-        assert_eq!(outcome.stats.player_discards, 8);
-        assert_eq!(outcome.stats.robber_moves, 27);
+        assert_eq!(outcome.stats.turns_started, 80);
+        assert_eq!(outcome.stats.turns_ended, 79);
+        assert_eq!(outcome.stats.decision_requests, 580);
+        assert_eq!(outcome.stats.regular_actions, 161);
+        assert_eq!(outcome.stats.builds, 50);
+        assert_eq!(outcome.stats.bank_trades, 20);
+        assert_eq!(outcome.stats.dev_cards_bought, 14);
+        assert_eq!(outcome.stats.dev_cards_used, 10);
+        assert_eq!(outcome.stats.dice_rolls, 80);
+        assert_eq!(outcome.stats.resources_distributed, 71);
+        assert_eq!(outcome.stats.player_discards, 1);
+        assert_eq!(outcome.stats.robber_moves, 16);
         assert_eq!(outcome.stats.action_rejections, 0);
     }
 
@@ -690,18 +690,18 @@ mod tests {
         assert_eq!(result_counts.wins, 5);
         assert_eq!(result_counts.limits, 0);
         assert_eq!(result_counts.interruptions, 0);
-        assert_eq!(totals.turns_started, 533);
-        assert_eq!(totals.turns_ended, 528);
-        assert_eq!(totals.decision_requests, 1879);
-        assert_eq!(totals.regular_actions, 1081);
-        assert_eq!(totals.builds, 232);
-        assert_eq!(totals.bank_trades, 215);
-        assert_eq!(totals.dev_cards_bought, 106);
+        assert_eq!(totals.turns_started, 512);
+        assert_eq!(totals.turns_ended, 507);
+        assert_eq!(totals.decision_requests, 3670);
+        assert_eq!(totals.regular_actions, 972);
+        assert_eq!(totals.builds, 257);
+        assert_eq!(totals.bank_trades, 114);
+        assert_eq!(totals.dev_cards_bought, 108);
         assert_eq!(totals.dev_cards_used, 82);
-        assert_eq!(totals.dice_rolls, 532);
-        assert_eq!(totals.resources_distributed, 458);
-        assert_eq!(totals.player_discards, 39);
-        assert_eq!(totals.robber_moves, 133);
+        assert_eq!(totals.dice_rolls, 512);
+        assert_eq!(totals.resources_distributed, 436);
+        assert_eq!(totals.player_discards, 12);
+        assert_eq!(totals.robber_moves, 135);
         assert_eq!(totals.action_rejections, 0);
     }
 
@@ -725,18 +725,18 @@ mod tests {
         assert_eq!(result_counts.wins, 100);
         assert_eq!(result_counts.limits, 0);
         assert_eq!(result_counts.interruptions, 0);
-        assert_eq!(totals.turns_started, 10327);
-        assert_eq!(totals.turns_ended, 10227);
-        assert_eq!(totals.decision_requests, 35579);
-        assert_eq!(totals.regular_actions, 19974);
-        assert_eq!(totals.builds, 4269);
-        assert_eq!(totals.bank_trades, 3499);
-        assert_eq!(totals.dev_cards_bought, 1979);
-        assert_eq!(totals.dev_cards_used, 1485);
-        assert_eq!(totals.dice_rolls, 10317);
-        assert_eq!(totals.resources_distributed, 8625);
-        assert_eq!(totals.player_discards, 535);
-        assert_eq!(totals.robber_moves, 2754);
+        assert_eq!(totals.turns_started, 10164);
+        assert_eq!(totals.turns_ended, 10064);
+        assert_eq!(totals.decision_requests, 73394);
+        assert_eq!(totals.regular_actions, 19480);
+        assert_eq!(totals.builds, 5000);
+        assert_eq!(totals.bank_trades, 2477);
+        assert_eq!(totals.dev_cards_bought, 2264);
+        assert_eq!(totals.dev_cards_used, 1768);
+        assert_eq!(totals.dice_rolls, 10154);
+        assert_eq!(totals.resources_distributed, 8521);
+        assert_eq!(totals.player_discards, 275);
+        assert_eq!(totals.robber_moves, 2868);
         assert_eq!(totals.action_rejections, 0);
     }
 }

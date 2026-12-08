@@ -47,6 +47,8 @@ pub struct DecisionRequestEnvelope {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LegalDecisionOptions {
     pub initial_placements: Vec<InitialPlacementCommand>,
+    #[serde(default)]
+    pub initial_roads: Vec<Road>,
     pub builds: LegalBuildOptions,
     pub regular_actions: Vec<RegularCommand>,
     pub bank_trades: Vec<BankTrade>,
@@ -395,6 +397,7 @@ impl LegalDecisionOptions {
 
         Self {
             initial_placements,
+            initial_roads: Vec::new(),
             builds: LegalBuildOptions {
                 roads: legal::legal_builds(context, BuildClass::Road),
                 settlements: legal::legal_builds(context, BuildClass::Settlement),

@@ -24,12 +24,16 @@ use crate::{
 #[derive(Debug, Default)]
 pub struct LazyAgent {
     id: PlayerId,
+    pending_initial_road: Option<catan_core::topology::Path>,
 }
 
 impl LazyAgent {
     pub fn new(id: impl Into<PlayerId>) -> Self {
         let id = id.into();
-        Self { id }
+        Self {
+            id,
+            pending_initial_road: None,
+        }
     }
 }
 
@@ -82,6 +86,20 @@ impl BotPolicy for LazyAgent {
         context: PlayerDecisionContext<'_>,
     ) -> Option<PlayerCommand> {
         match request.kind() {
+            DecisionKind::InitialSettlement => {
+                let placement = self.init_stage_action(context);
+                self.pending_initial_road = Some(placement.road_pos());
+                Some(PlayerCommand::InitialSettlement(placement.settlement_pos()))
+            }
+            DecisionKind::InitialRoad { settlement } => {
+                let roads = legal::legal_initial_roads(&context, settlement);
+                let path = self
+                    .pending_initial_road
+                    .take()
+                    .filter(|p| roads.contains(p))
+                    .or_else(|| roads.first().copied())?;
+                Some(PlayerCommand::InitialRoad(path))
+            }
             DecisionKind::InitialPlacement => Some(PlayerCommand::InitialPlacement(
                 self.init_stage_action(context),
             )),

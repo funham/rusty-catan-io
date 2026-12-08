@@ -33,6 +33,7 @@ use crate::{bot::BotPolicy, legal, trade};
 #[derive(Debug, Default)]
 pub struct GreedyAgent {
     id: PlayerId,
+    pending_initial_road: Option<catan_core::topology::Path>,
     first_initial_resources: Option<BTreeSet<Resource>>,
     attempted_trades: SmallVec<[(ResourceSet, ResourceSet); 16]>,
 }
@@ -42,6 +43,7 @@ impl GreedyAgent {
         let id = id.into();
         Self {
             id,
+            pending_initial_road: None,
             first_initial_resources: None,
             attempted_trades: SmallVec::new(),
         }
@@ -127,6 +129,20 @@ impl BotPolicy for GreedyAgent {
         context: PlayerDecisionContext<'_>,
     ) -> Option<PlayerCommand> {
         match request.kind() {
+            DecisionKind::InitialSettlement => {
+                let placement = self.initial_placement_decision(context);
+                self.pending_initial_road = Some(placement.road_pos());
+                Some(PlayerCommand::InitialSettlement(placement.settlement_pos()))
+            }
+            DecisionKind::InitialRoad { settlement } => {
+                let roads = legal::legal_initial_roads(&context, settlement);
+                let path = self
+                    .pending_initial_road
+                    .take()
+                    .filter(|p| roads.contains(p))
+                    .or_else(|| roads.first().copied())?;
+                Some(PlayerCommand::InitialRoad(path))
+            }
             DecisionKind::InitialPlacement => Some(PlayerCommand::InitialPlacement(
                 self.initial_placement_decision(context),
             )),

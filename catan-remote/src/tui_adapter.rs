@@ -240,6 +240,10 @@ fn decision_request_from_output(
         legal,
     };
     Some(match decision.kind() {
+        DecisionKind::InitialSettlement => DecisionRequestFrame::InitialSettlement(envelope),
+        DecisionKind::InitialRoad { settlement } => {
+            DecisionRequestFrame::InitialRoad(envelope, settlement)
+        }
         DecisionKind::InitialPlacement => DecisionRequestFrame::InitStage(envelope),
         DecisionKind::InitCommand => DecisionRequestFrame::InitCommand(envelope),
         DecisionKind::PostDiceCommand => DecisionRequestFrame::PostDice(envelope),
@@ -260,6 +264,12 @@ fn command_from_decision_response(
     response: DecisionResponseFrame,
 ) -> Option<PlayerCommand> {
     match (kind, response) {
+        (DecisionKind::InitialSettlement, DecisionResponseFrame::InitialSettlement(pos)) => {
+            Some(PlayerCommand::InitialSettlement(pos))
+        }
+        (DecisionKind::InitialRoad { .. }, DecisionResponseFrame::InitialRoad(path)) => {
+            Some(PlayerCommand::InitialRoad(path))
+        }
         (DecisionKind::InitialPlacement, DecisionResponseFrame::InitStage(action)) => {
             Some(PlayerCommand::InitialPlacement(action))
         }
@@ -661,6 +671,16 @@ fn handle_decision(
         request.kind()
     );
     match request {
+        DecisionRequestFrame::InitialSettlement(envelope) => {
+            Ok(DecisionResponseFrame::InitialSettlement(
+                read_initial_settlement(ui, &envelope, "settlement: ")?,
+            ))
+        }
+        DecisionRequestFrame::InitialRoad(envelope, settlement) => {
+            Ok(DecisionResponseFrame::InitialRoad(
+                read_initial_road(ui, &envelope, settlement, "road: ")?.path,
+            ))
+        }
         DecisionRequestFrame::InitStage(envelope) => loop {
             log::trace!(
                 target: "catan_remote::tui_adapter",

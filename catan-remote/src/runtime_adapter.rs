@@ -267,6 +267,15 @@ fn player_frame(
         _ => None,
     };
     let mut legal = LegalDecisionOptions::from_context(context, robber_pos);
+    if let GameOutput::DecisionOpened(decision) = output {
+        if let DecisionKind::InitialRoad { settlement } = decision.kind() {
+            legal.initial_roads =
+                catan_core::gameplay::game::legal::legal_initial_roads(context, settlement)
+                    .into_iter()
+                    .map(|path| catan_core::gameplay::primitives::Road { path })
+                    .collect();
+        }
+    }
     legal.dev_card_used_this_turn = dev_card_used_this_turn;
     (
         output.clone(),

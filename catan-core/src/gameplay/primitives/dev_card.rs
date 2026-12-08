@@ -352,7 +352,10 @@ pub enum DevCardUsage {
         robbed_id: Option<crate::gameplay::primitives::player::PlayerId>,
     },
     YearOfPlenty([Resource; 2]),
+    YearOfPlentyOne(Resource),
     RoadBuild([Path; 2]),
+    RoadBuildOne(Path),
+    RoadBuildSkip,
     Monopoly(Resource),
 }
 
@@ -360,8 +363,12 @@ impl DevCardUsage {
     pub fn card_kind(&self) -> UsableDevCard {
         match self {
             DevCardUsage::Knight { .. } => UsableDevCard::Knight,
-            DevCardUsage::YearOfPlenty(_) => UsableDevCard::YearOfPlenty,
-            DevCardUsage::RoadBuild(_) => UsableDevCard::RoadBuild,
+            DevCardUsage::YearOfPlenty(_) | DevCardUsage::YearOfPlentyOne(_) => {
+                UsableDevCard::YearOfPlenty
+            }
+            DevCardUsage::RoadBuild(_)
+            | DevCardUsage::RoadBuildOne(_)
+            | DevCardUsage::RoadBuildSkip => UsableDevCard::RoadBuild,
             DevCardUsage::Monopoly(_) => UsableDevCard::Monopoly,
         }
     }

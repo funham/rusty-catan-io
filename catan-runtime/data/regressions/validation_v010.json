@@ -1,0 +1,59 @@
+{
+  "rules_commit": "cfbcfd2c7968f46bbba5ff798121f92abda1b36e",
+  "colonist": {
+    "counts": {
+      "inspected": 43947,
+      "source_events": 20982856,
+      "eligible": 40991,
+      "complete": 40991,
+      "applied_events": 17251734,
+      "checked_boundaries": 19802147,
+      "complete_without_issues": 40991,
+      "excluded_settings": 2956
+    },
+    "issue_counts": {},
+    "result_digest": "e1496c070fc6b7afd4e0cfe53851144acd7a1572c6f8ce6f2f6e8791017b5b91"
+  },
+  "mapping_upstream_revision": "42315bfbd5446b0b6472bd55ca07c5b5ee6bdca7",
+  "workspace_tests": {
+    "passed": 336,
+    "failed": 0,
+    "ignored": 4
+  },
+  "greedy_brawl_golden_batches": [
+    1,
+    5,
+    100
+  ],
+  "random_brawl": {
+    "games": 1000,
+    "seed": 0,
+    "seed_stride": 1,
+    "result_counts": {
+      "wins": 976,
+      "limits": 24,
+      "interruptions": 0
+    },
+    "totals": {
+      "turns_started": 272462,
+      "turns_ended": 271486,
+      "decision_requests": 1842786,
+      "regular_actions": 437435,
+      "builds": 46556,
+      "bank_trades": 105015,
+      "dev_cards_bought": 16726,
+      "dev_cards_used": 13127,
+      "dice_rolls": 272352,
+      "resources_distributed": 226890,
+      "player_discards": 27200,
+      "robber_moves": 54560,
+      "action_rejections": 0
+    }
+  },
+  "commands": [
+    "cargo test --offline --workspace",
+    "cargo test --offline --release -p catan-runtime --bin catan-bench -- --include-ignored",
+    "cargo run --offline --release -p catan-runtime --bin catan-bench -- --config catan-runtime/data/configurations/random_brawl.json --games 1000 --seed 0 --no-log --json-summary",
+    "python3 scripts/colonist/run_corpus.py --build --workers 8 --games /path/to/games --out /path/to/report"
+  ]
+}

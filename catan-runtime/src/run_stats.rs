@@ -167,6 +167,12 @@ impl RunStatsObserver {
                     EstablishmentType::City => self.summary.builds.cities += 1,
                 },
             },
+            GameEvent::DevCardPlayed { card, .. } => {
+                self.summary.dev_cards_used[*card] += 1;
+            }
+            GameEvent::FreeRoadBuilt { .. } => {
+                self.summary.builds.roads += 1;
+            }
             GameEvent::DevCardUsed { usage, .. } => {
                 self.summary.dev_cards_used[usage.card_kind()] += 1;
             }
@@ -207,7 +213,12 @@ impl RunStatsCollector {
                 self.stats.game_started += 1;
             }
             GameEvent::DecisionOpened(decision) => {
-                if !matches!(decision.kind, DecisionKind::InitialPlacement) {
+                if !matches!(
+                    decision.kind,
+                    DecisionKind::InitialPlacement
+                        | DecisionKind::InitialSettlement
+                        | DecisionKind::InitialRoad { .. }
+                ) {
                     self.stats.decision_requests += 1;
                 }
             }
@@ -218,6 +229,9 @@ impl RunStatsCollector {
                 self.stats.turns_ended += 1;
                 self.stats.regular_actions += 1;
             }
+            GameEvent::FreeRoadBuilt { .. } => {
+                self.stats.builds += 1;
+            }
             GameEvent::Built { .. } => {
                 self.stats.regular_actions += 1;
                 self.stats.builds += 1;
@@ -226,7 +240,7 @@ impl RunStatsCollector {
                 self.stats.regular_actions += 1;
                 self.stats.dev_cards_bought += 1;
             }
-            GameEvent::DevCardUsed { .. } => {
+            GameEvent::DevCardUsed { .. } | GameEvent::DevCardPlayed { .. } => {
                 self.stats.dev_cards_used += 1;
             }
             GameEvent::BankTradeCompleted { .. } => {
@@ -262,6 +276,8 @@ impl RunStatsCollector {
                 }
             },
             GameEvent::DecisionClosed { .. }
+            | GameEvent::InitialSettlementBuilt { .. }
+            | GameEvent::InitialRoadBuilt { .. }
             | GameEvent::InitialPlacementBuilt { .. }
             | GameEvent::InitialResourcesGranted { .. }
             | GameEvent::DevCardDrawn { .. }

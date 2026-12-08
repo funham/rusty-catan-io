@@ -128,6 +128,8 @@ pub enum RemoteLogLevel {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum DecisionRequestFrame {
+    InitialSettlement(DecisionRequestEnvelope),
+    InitialRoad(DecisionRequestEnvelope, catan_core::topology::Intersection),
     InitStage(DecisionRequestEnvelope),
     InitCommand(DecisionRequestEnvelope),
     PostDice(DecisionRequestEnvelope),
@@ -143,6 +145,8 @@ pub enum DecisionRequestFrame {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum DecisionResponseFrame {
+    InitialSettlement(catan_core::topology::Intersection),
+    InitialRoad(catan_core::topology::Path),
     InitStage(InitialPlacementCommand),
     InitCommand(InitCommand),
     PostDice(PostDiceCommand),
@@ -163,6 +167,8 @@ impl DecisionRequestFrame {
 
     pub fn kind(&self) -> &'static str {
         match self {
+            Self::InitialSettlement(_) => "initial_settlement",
+            Self::InitialRoad(..) => "initial_road",
             Self::InitStage(_) => "init_stage",
             Self::InitCommand(_) => "init_action",
             Self::PostDice(_) => "post_dice",
@@ -179,7 +185,9 @@ impl DecisionRequestFrame {
 
     pub fn envelope(&self) -> &DecisionRequestEnvelope {
         match self {
-            Self::InitStage(envelope)
+            Self::InitialSettlement(envelope)
+            | Self::InitialRoad(envelope, _)
+            | Self::InitStage(envelope)
             | Self::InitCommand(envelope)
             | Self::PostDice(envelope)
             | Self::PostDevCard(envelope)

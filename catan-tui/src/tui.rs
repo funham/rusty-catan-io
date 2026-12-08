@@ -1258,51 +1258,30 @@ impl CliUi {
         }
     }
 
-    pub fn select_resource_pair(
+    pub fn select_yop(
         &mut self,
         model: &GameProjection,
-        prompt: &str,
-        message: &str,
-    ) -> io::Result<Option<[Resource; 2]>> {
+        choices: &[catan_core::gameplay::primitives::dev_card::DevCardUsage],
+    ) -> io::Result<Option<catan_core::gameplay::primitives::dev_card::DevCardUsage>> {
+        if choices.is_empty() {
+            return Ok(None);
+        }
         let mut selected = 0;
-        let mut first = None;
-        self.message = message.to_owned();
+        self.message = "Select a legal resource bundle with left/right; Enter confirms".to_owned();
         loop {
-            let title = if first.is_some() {
-                "year of plenty: second"
-            } else {
-                "year of plenty: first"
-            };
-            self.interactive_override = Some(resource_choice_lines(title, selected, first));
-            let resource = Resource::ALL[selected];
-            self.draw(Some(model), prompt, &format!("{resource:?}"))?;
+            self.draw(
+                Some(model),
+                "year-of-plenty: ",
+                &format!("{:?}", choices[selected]),
+            )?;
             if let CrosstermEvent::Key(key) = event::read()?
                 && key.kind == KeyEventKind::Press
             {
                 match key.code {
-                    KeyCode::Enter => {
-                        if let Some(first) = first {
-                            self.interactive_override = None;
-                            return Ok(Some([first, resource]));
-                        }
-                        first = Some(resource);
-                        self.message = "first resource locked; select second resource".to_owned();
-                    }
-                    KeyCode::Esc => {
-                        if first.take().is_some() {
-                            self.message = "first resource cleared".to_owned();
-                        } else {
-                            self.interactive_override = None;
-                            self.message = "resource selection cancelled".to_owned();
-                            return Ok(None);
-                        }
-                    }
-                    KeyCode::Left => {
-                        selected = selected.checked_sub(1).unwrap_or(Resource::ALL.len() - 1);
-                    }
-                    KeyCode::Right => {
-                        selected = (selected + 1) % Resource::ALL.len();
-                    }
+                    KeyCode::Enter => return Ok(Some(choices[selected])),
+                    KeyCode::Esc => return Ok(None),
+                    KeyCode::Left => selected = (selected + choices.len() - 1) % choices.len(),
+                    KeyCode::Right => selected = (selected + 1) % choices.len(),
                     _ => {}
                 }
             }

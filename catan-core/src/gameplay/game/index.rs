@@ -43,8 +43,7 @@ impl GameIndex {
 
     pub fn rebuild_table(state: &TableState) -> Self {
         let longest_road_lengths = Self::longest_road_lengths(state);
-        let longest_road_owner =
-            Self::longest_road_owner(state.builds.longest_road(), &longest_road_lengths);
+        let longest_road_owner = state.builds.longest_road();
         let occupied_roads = Self::occupied_roads(state);
         let occupied_establishments = Self::occupied_establishments(state);
         let deadzone_intersections = Self::deadzone_intersections(&occupied_establishments);
@@ -201,7 +200,7 @@ impl GameIndex {
             }
         }
 
-        self.refresh_longest_road_owner();
+        self.longest_road_owner = state.builds.longest_road();
         self.refresh_build_legality_cache(state);
     }
 
@@ -213,8 +212,7 @@ impl GameIndex {
     ) {
         let player_id = player_id.into();
         self.refresh_longest_road_length(state, player_id);
-        self.longest_road_owner =
-            Self::longest_road_owner(state.builds.longest_road(), &self.longest_road_lengths);
+        self.longest_road_owner = state.builds.longest_road();
         self.refresh_build_legality_cache(state);
     }
 
@@ -230,11 +228,17 @@ impl GameIndex {
             DevCardUsage::RoadBuild(roads) => {
                 self.refresh_after_roadbuild(state, player_id, *roads);
             }
-            DevCardUsage::YearOfPlenty(_) | DevCardUsage::Monopoly(_) => {}
+            DevCardUsage::RoadBuildOne(_) => {
+                self.refresh_longest_road_length(state, player_id);
+                self.refresh_build_legality_cache(state);
+            }
+            DevCardUsage::RoadBuildSkip
+            | DevCardUsage::YearOfPlentyOne(_)
+            | DevCardUsage::YearOfPlenty(_)
+            | DevCardUsage::Monopoly(_) => {}
         }
         self.largest_army_owner = state.players.best_army();
-        self.longest_road_owner =
-            Self::longest_road_owner(state.builds.longest_road(), &self.longest_road_lengths);
+        self.longest_road_owner = state.builds.longest_road();
     }
 
     fn longest_road_lengths(state: &TableState) -> Vec<u16> {
@@ -294,11 +298,6 @@ impl GameIndex {
         }
     }
 
-    fn refresh_longest_road_owner(&mut self) {
-        self.longest_road_owner =
-            Self::longest_road_owner(self.longest_road_owner, &self.longest_road_lengths);
-    }
-
     fn player_has_road_touching(
         state: &TableState,
         player_id: PlayerId,
@@ -315,43 +314,6 @@ impl GameIndex {
         let [a, b] = path.as_arr();
         let intersection_hexes = intersection.as_arr();
         intersection_hexes.contains(&a) && intersection_hexes.contains(&b)
-    }
-
-    fn longest_road_owner(
-        current_owner: Option<PlayerId>,
-        longest_road_lengths: &[u16],
-    ) -> Option<PlayerId> {
-        const MIN_LONGEST_ROAD: u16 = 5;
-
-        if let Some(owner) = current_owner {
-            let owner_len = longest_road_lengths[owner.index()];
-            if owner_len >= MIN_LONGEST_ROAD
-                && longest_road_lengths
-                    .iter()
-                    .enumerate()
-                    .all(|(id, &len)| id == owner.index() || len <= owner_len)
-            {
-                return Some(owner);
-            }
-        }
-
-        let best_len = longest_road_lengths.iter().copied().max().unwrap_or(0);
-        if best_len < MIN_LONGEST_ROAD {
-            return None;
-        }
-
-        let mut best_players = longest_road_lengths
-            .iter()
-            .enumerate()
-            .filter(|&(_, &len)| len == best_len)
-            .map(|(id, _)| PlayerId::try_from(id).expect("player count should fit in u8"));
-
-        let best = best_players.next()?;
-        if best_players.next().is_none() {
-            Some(best)
-        } else {
-            None
-        }
     }
 }
 
@@ -425,7 +387,7 @@ mod tests {
 
         let index = GameIndex::rebuild(&state);
 
-        assert_eq!(index.longest_road_lengths[0], 5);
+        assert_eq!(index.longest_road_lengths[0], 6);
         assert_eq!(index.longest_road_owner, Some(P0));
     }
 
