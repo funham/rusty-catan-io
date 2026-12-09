@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
 };
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::config::LoggingConfig;
 
@@ -35,7 +35,7 @@ impl Write for TeeLogWriter {
 
 pub fn init_host_logger(config: &LoggingConfig) -> Result<Option<PathBuf>, String> {
     let log_path = if config.enabled {
-        let path = timestamped_log_path(config, Utc::now());
+        let path = timestamped_log_path(config, Timestamp::now());
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|err| {
                 format!("failed to create log directory {}: {err}", parent.display())
@@ -74,8 +74,8 @@ pub fn init_host_logger(config: &LoggingConfig) -> Result<Option<PathBuf>, Strin
     Ok(log_path)
 }
 
-pub(crate) fn timestamped_log_path(config: &LoggingConfig, timestamp: DateTime<Utc>) -> PathBuf {
-    let stamp = timestamp.format("%Y-%m-%dT%H-%M-%SZ");
+pub(crate) fn timestamped_log_path(config: &LoggingConfig, timestamp: Timestamp) -> PathBuf {
+    let stamp = timestamp.strftime("%Y-%m-%dT%H-%M-%SZ");
     config
         .directory
         .join(format!("{}-{stamp}.log", config.file_prefix))
@@ -109,8 +109,6 @@ fn strip_ansi_escape_codes(buf: &[u8], state: &mut AnsiStripState) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
-
     use crate::config::LoggingConfig;
 
     use super::{AnsiStripState, strip_ansi_escape_codes, timestamped_log_path};
@@ -118,7 +116,7 @@ mod tests {
     #[test]
     fn default_timestamped_log_path_uses_target_logs() {
         let config = LoggingConfig::default();
-        let timestamp = Utc.with_ymd_and_hms(2026, 5, 4, 12, 30, 5).unwrap();
+        let timestamp = "2026-05-04T12:30:05Z".parse().unwrap();
 
         let path = timestamped_log_path(&config, timestamp);
 
@@ -135,7 +133,7 @@ mod tests {
             directory: "tmp/logs".into(),
             file_prefix: "match".to_owned(),
         };
-        let timestamp = Utc.with_ymd_and_hms(2026, 5, 4, 12, 30, 5).unwrap();
+        let timestamp = "2026-05-04T12:30:05Z".parse().unwrap();
 
         let path = timestamped_log_path(&config, timestamp);
 

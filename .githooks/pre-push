@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+cargo audit --deny warnings
+cargo deny check
+cargo machete

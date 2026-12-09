@@ -25,3 +25,14 @@ cargo run --release --bin catan-bench -- \
 cargo run --release --features bench-counters --bin catan-bench -- \
   --games 1000 \
   --no-log
+
+## Local dependency checks
+
+Install the Cargo plugins and enable the Git pre-push hook once per clone.
+
+```sh
+cargo install --locked cargo-audit cargo-deny cargo-machete
+git config --local core.hooksPath .githooks
+```
+
+Git runs the dependency checks on push. Run `.githooks/pre-push` to check manually. GitHub Actions also runs these checks on pull requests and pushes to main.
