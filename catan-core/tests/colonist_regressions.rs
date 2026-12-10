@@ -50,23 +50,28 @@ fn replay(raw: &str) {
     }
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn monopoly_preserves_road_award_and_snapshot_owner() {
     replay(include_str!("fixtures/colonist-154974166.json"));
 }
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn blocked_loop_counts_both_terminal_road_ends() {
     replay(include_str!("fixtures/colonist-190636189.json"));
 }
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn winning_knight_finishes_without_inventing_a_robber_move() {
     replay(include_str!("fixtures/colonist-191918444.json"));
 }
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn road_building_may_stop_after_one_road() {
     replay(include_str!("fixtures/colonist-189516933.json"));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn off_turn_points_do_not_choose_the_wrong_winner() {
     replay(include_str!("fixtures/colonist-189800944.json"));

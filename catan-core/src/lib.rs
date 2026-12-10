@@ -12,3 +12,6 @@ pub use gameplay::game::{
     run::{GameResult, RunOptions},
     state::{SetupGameOptions, SetupGameState},
 };
+
+/// Whether this build supports domestic trades between players.
+pub const DOMESTIC_TRADING_ENABLED: bool = cfg!(domestic_trading = "FULL");

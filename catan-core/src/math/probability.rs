@@ -174,10 +174,7 @@ impl<T: Probable + PartialEq + Clone> BitOr for &Sequence<T> {
         let mut result = Vec::with_capacity(self.values.len().min(rhs.values.len()));
 
         for (v1, v2) in self.values.iter().zip(rhs.values.iter()) {
-            match v1 | v2 {
-                Some(v) => result.push(v),
-                None => return None,
-            }
+            result.push((v1 | v2)?);
         }
 
         let smallest_len = *std::cmp::min(&self.values.len(), &rhs.values.len());

@@ -606,12 +606,11 @@ pub fn first_legal_dev_card_usage(context: &PlayerDecisionContext<'_>) -> Option
         }
     }
 
-    if active.contains(UsableDevCard::YearOfPlenty) {
-        if let Some(resource) =
+    if active.contains(UsableDevCard::YearOfPlenty)
+        && let Some(resource) =
             Resource::iter().find(|r| single_yop_allowed(&state.bank.resources, *r))
-        {
-            return Some(DevCardUsage::YearOfPlentyOne(resource));
-        }
+    {
+        return Some(DevCardUsage::YearOfPlentyOne(resource));
     }
     if active.contains(UsableDevCard::Monopoly)
         && let Some(resource) = Resource::iter().next()

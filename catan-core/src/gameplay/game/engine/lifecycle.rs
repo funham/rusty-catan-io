@@ -7,7 +7,6 @@ use crate::gameplay::{
         index::GameIndex,
         run::GameResult,
         state::{GameState, SetupGameState, TableState},
-        trade::TradeSession,
     },
     primitives::{
         player::PlayerId,
@@ -15,6 +14,10 @@ use crate::gameplay::{
     },
 };
 
+#[cfg(domestic_trading = "FULL")]
+use crate::gameplay::game::trade::TradeSession;
+
+#[cfg(domestic_trading = "FULL")]
 pub type TradeSessions = SmallVec<[TradeSession; 16]>;
 pub type PendingDiscards = SmallVec<[PlayerId; 8]>;
 
@@ -55,6 +58,8 @@ pub struct PlayingEngine {
     pub index: GameIndex,
     pub pending: PendingDecisions,
     pub next_decision_id: u64,
+    #[cfg(domestic_trading = "FULL")]
+    #[serde(default)]
     pub trade_sessions: TradeSessions,
     pub invalid_actions: u64,
     pub pending_discards: PendingDiscards,
@@ -106,6 +111,7 @@ impl SetupEngine {
             index,
             pending: self.pending,
             next_decision_id: self.next_decision_id,
+            #[cfg(domestic_trading = "FULL")]
             trade_sessions: SmallVec::new(),
             invalid_actions: self.invalid_actions,
             pending_discards: SmallVec::new(),
@@ -144,6 +150,7 @@ impl EngineState {
             index,
             pending: PendingDecisions::default(),
             next_decision_id: 0,
+            #[cfg(domestic_trading = "FULL")]
             trade_sessions: SmallVec::new(),
             invalid_actions: 0,
             pending_discards: SmallVec::new(),

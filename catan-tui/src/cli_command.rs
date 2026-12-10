@@ -1,6 +1,7 @@
 use std::{error::Error, fmt};
 
 use catan_core::{
+    DOMESTIC_TRADING_ENABLED,
     gameplay::{
         game::command::RegularCommand,
         primitives::{
@@ -93,6 +94,9 @@ pub fn parse_cli_command(line: &str) -> Result<Option<CliCommand>, ParseCommandE
 
     let parts = line.split_whitespace().collect::<Vec<_>>();
     match parts.as_slice() {
+        [command @ ("pt" | "player-trade" | "trade"), ..] if !DOMESTIC_TRADING_ENABLED => {
+            Err(ParseCommandError::unknown(command))
+        }
         ["br"] | ["build", "road"] => Ok(Some(CliCommand::InteractiveBuildRoad)),
         ["bs"] | ["build", "settlement"] => Ok(Some(CliCommand::InteractiveBuildSettlement)),
         ["bc"] | ["build", "city"] => Ok(Some(CliCommand::InteractiveBuildCity)),

@@ -315,8 +315,9 @@ impl GameEngine {
 
     pub fn trade_sessions(&self) -> &[TradeSession] {
         match &self.core {
+            #[cfg(domestic_trading = "FULL")]
             EngineState::Playing(active) => &active.trade_sessions,
-            EngineState::Unstarted(_) | EngineState::Setup(_) | EngineState::Finished(_) => &[],
+            _ => &[],
         }
     }
 
@@ -351,7 +352,7 @@ impl GameEngine {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, domestic_trading = "FULL"))]
     fn trade_session(&self, id: TradeSessionId) -> Option<&TradeSession> {
         let EngineState::Playing(active) = &self.core else {
             return None;
@@ -363,13 +364,15 @@ impl GameEngine {
 /* ------------ TESTING INFRASTRUCTURE ------------ */
 
 #[cfg(test)]
-use super::{
-    decision::{DecisionId, DecisionLifetime, PendingDecisions},
-    trade::{TradeOfferId, TradeResponseState, TradeSessionId},
-};
+use super::decision::{DecisionId, DecisionLifetime, PendingDecisions};
+
+#[cfg(all(test, domestic_trading = "FULL"))]
+use super::trade::{TradeOfferId, TradeResponseState, TradeSessionId};
+#[cfg(all(test, domestic_trading = "FULL"))]
+use primitives::trade::PlayerTrade;
 
 #[cfg(test)]
-use primitives::{bank::BankResourceExchangeError, resource::ResourceSet, trade::PlayerTrade};
+use primitives::{bank::BankResourceExchangeError, resource::ResourceSet};
 
 #[cfg(test)]
 impl GameEngine {
@@ -420,6 +423,7 @@ impl GameEngine {
         }
     }
 
+    #[cfg(domestic_trading = "FULL")]
     pub fn test_take_resources(&mut self, player_id: impl Into<PlayerId>, resources: ResourceSet) {
         let player_id = player_id.into();
         let active = self.playing_mut_for_tests();
@@ -451,6 +455,7 @@ impl GameEngine {
         decision
     }
 
+    #[cfg(domestic_trading = "FULL")]
     pub fn test_open_trade_session(
         &mut self,
         proposer: impl Into<PlayerId>,
@@ -466,12 +471,14 @@ impl GameEngine {
         id
     }
 
+    #[cfg(domestic_trading = "FULL")]
     pub fn test_trade_original_offer(&self, session: TradeSessionId) -> TradeOfferId {
         self.trade_session(session)
             .expect("session should exist")
             .original_offer_id()
     }
 
+    #[cfg(domestic_trading = "FULL")]
     pub fn test_set_trade_response_accept(
         &mut self,
         session: TradeSessionId,

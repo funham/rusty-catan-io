@@ -1,3 +1,4 @@
+use catan_core::DOMESTIC_TRADING_ENABLED;
 use catan_core::gameplay::{
     game::command::RegularCommand,
     primitives::{
@@ -32,10 +33,6 @@ fn parser_accepts_short_interactive_commands() {
         parse_cli_command("br").unwrap(),
         Some(CliCommand::InteractiveBuildRoad)
     );
-    assert_eq!(
-        parse_cli_command("pt").unwrap(),
-        Some(CliCommand::InteractivePlayerTrade)
-    );
 }
 
 #[test]
@@ -60,7 +57,29 @@ fn parser_accepts_full_regular_and_dev_card_commands() {
 }
 
 #[test]
-fn parser_accepts_player_trade_commands() {
+fn parser_accepts_player_trade_commands_only_when_enabled() {
+    if !DOMESTIC_TRADING_ENABLED {
+        for command in [
+            "pt",
+            "player-trade",
+            "trade brick ore",
+            "trade public wood sheep",
+            "trade 1 0 0 0 0 0 0 0 0 1",
+        ] {
+            assert_eq!(
+                parse_cli_command(command).unwrap_err().kind(),
+                ParseCommandErrorKind::UnknownCommand
+            );
+        }
+        return;
+    }
+
+    for command in ["pt", "player-trade"] {
+        assert_eq!(
+            parse_cli_command(command).unwrap(),
+            Some(CliCommand::InteractivePlayerTrade)
+        );
+    }
     assert!(matches!(
         parse_cli_command("trade brick ore").unwrap(),
         Some(CliCommand::PlayerTradeProposal { offer }) if offer.give == ResourceSet::from(Resource::Brick)

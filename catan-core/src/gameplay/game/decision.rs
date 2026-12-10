@@ -28,6 +28,14 @@ impl OpenDecision {
     pub fn kind(&self) -> DecisionKind {
         self.kind
     }
+
+    #[cfg(domestic_trading = "OFF")]
+    pub(crate) fn is_domestic_trade(&self) -> bool {
+        matches!(
+            self.kind,
+            DecisionKind::TradeResponse { .. } | DecisionKind::TradeOwnerAction { .. }
+        ) || matches!(self.lifetime, DecisionLifetime::UntilSessionClosed(_))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +99,10 @@ impl DecisionAllocator {
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct PendingDecisions {
+    #[cfg_attr(
+        domestic_trading = "OFF",
+        serde(deserialize_with = "without_domestic_trade")
+    )]
     decisions: SmallVec<[OpenDecision; 64]>,
 }
 
@@ -131,4 +143,18 @@ impl PendingDecisions {
     pub fn close_all(&mut self) -> impl IntoIterator<Item = OpenDecision> {
         std::mem::take(&mut self.decisions)
     }
+}
+
+#[cfg(domestic_trading = "OFF")]
+fn without_domestic_trade<'de, D>(deserializer: D) -> Result<SmallVec<[OpenDecision; 64]>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let decisions = SmallVec::<[OpenDecision; 64]>::deserialize(deserializer)?;
+    if decisions.iter().any(OpenDecision::is_domestic_trade) {
+        return Err(serde::de::Error::custom(
+            "snapshot has a pending domestic trade",
+        ));
+    }
+    Ok(decisions)
 }

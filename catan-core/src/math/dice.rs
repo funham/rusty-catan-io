@@ -36,7 +36,6 @@ macro_rules! dice_roll {
 /// /// let seven = tile_num!(7u8); // compile-time error
 /// // let bad = dice_outcome!(1);  // compile-time error
 /// ```
-
 #[macro_export]
 macro_rules! tile_num {
     ($value:expr $(,)?) => {

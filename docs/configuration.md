@@ -34,3 +34,23 @@ Both config families support:
 - `persistence`
 
 Relative paths are resolved from the config file directory.
+
+## Domestic trading at build time
+
+Set `DOMESTIC_TRADING` when invoking Cargo:
+
+| Value | Behavior |
+| --- | --- |
+| `FULL` (default) | Enables domestic trade offers, responses, counteroffers, and completion. |
+| `OFF` | Removes domestic trading from gameplay, bots, and the terminal UI. Bank and port trades remain available. |
+
+For example, build the workspace with domestic trading disabled:
+
+```sh
+DOMESTIC_TRADING=OFF cargo build --workspace --release
+```
+
+Build the server and its terminal clients with the same setting. An `OFF`
+build rejects replay events that use domestic trading and snapshots with
+pending domestic trade decisions. Use a `FULL` build to resume or replay
+those games.

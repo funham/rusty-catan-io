@@ -117,17 +117,17 @@ fn aggregate_distribution(engine: &GameEngine, roll: u8) -> [ResourceSet; 4] {
                 if hex.norm() > 2 || hex == state.board_state.robber_pos {
                     continue;
                 }
-                if let Tile::Resource { resource, number } = state.board.arrangement[hex] {
-                    if number == TileNum::new(roll).unwrap() {
-                        claim[resource] += u16::from(build.stage.harvest_amount());
-                    }
+                if let Tile::Resource { resource, number } = state.board.arrangement[hex]
+                    && number == TileNum::new(roll).unwrap()
+                {
+                    claim[resource] += u16::from(build.stage.harvest_amount());
                 }
             }
         }
     }
     for resource in Resource::iter() {
-        let total: u16 = claims.iter().map(|r| u16::from(r[resource])).sum();
-        if total > u16::from(state.bank.resources[resource]) {
+        let total: u16 = claims.iter().map(|r| r[resource]).sum();
+        if total > state.bank.resources[resource] {
             let recipients = claims.iter().filter(|r| r[resource] > 0).count();
             for r in &mut claims {
                 r[resource] = if recipients == 1 {
@@ -375,17 +375,18 @@ fn run(input: &Value) -> Result<Value, String> {
             ));
         }
     }
-    if !stopped && input["conversion_error"].is_null() {
-        if let Some(winner) = input["winner"].as_u64() {
-            apply(
-                &mut engine,
-                &GameEvent::GameEnded {
-                    result: catan_core::gameplay::game::run::GameResult::Win(pid(winner as usize)),
-                },
-                input["source_events"].as_u64().unwrap() as usize,
-            )?;
-            applied += 1;
-        }
+    if !stopped
+        && input["conversion_error"].is_null()
+        && let Some(winner) = input["winner"].as_u64()
+    {
+        apply(
+            &mut engine,
+            &GameEvent::GameEnded {
+                result: catan_core::gameplay::game::run::GameResult::Win(pid(winner as usize)),
+            },
+            input["source_events"].as_u64().unwrap() as usize,
+        )?;
+        applied += 1;
     }
     {
         let restored = GameEngine::from_snapshot(

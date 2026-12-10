@@ -1,4 +1,5 @@
 use crate::{bot::BotPolicy, lazy, legal, trade};
+use catan_core::DOMESTIC_TRADING_ENABLED;
 use catan_core::{
     gameplay::{
         game::{
@@ -226,7 +227,7 @@ fn rand_regular_action_with_trades(
     rng: &mut impl Rng,
     attempted_trades: &mut SmallVec<[(ResourceSet, ResourceSet); 16]>,
 ) -> RegularCommand {
-    let categories = [
+    let mut categories = [
         RandomRegularCommandCategory::EndMove,
         RandomRegularCommandCategory::BuyDevCard,
         RandomRegularCommandCategory::BuildRoad,
@@ -235,6 +236,13 @@ fn rand_regular_action_with_trades(
         RandomRegularCommandCategory::PlayerTrade,
         RandomRegularCommandCategory::TradeWithBank,
     ];
+    let categories = if DOMESTIC_TRADING_ENABLED {
+        &categories[..]
+    } else {
+        let [.., player_trade, bank_trade] = &mut categories;
+        std::mem::swap(player_trade, bank_trade);
+        &categories[..categories.len() - 1]
+    };
     let start = rng.random_range(0..categories.len());
 
     for offset in 0..categories.len() {

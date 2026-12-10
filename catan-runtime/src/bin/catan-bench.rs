@@ -602,6 +602,7 @@ fn print_allocation_summary(_summary: &Summary) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use catan_core::DOMESTIC_TRADING_ENABLED;
 
     fn greedy_brawl_config() -> MatchConfig {
         load_config(
@@ -650,11 +651,17 @@ mod tests {
     }
 
     #[test]
-    fn greedy_brawl_seed_zero_keeps_golden_summary() {
+    fn greedy_brawl_seed_zero_completes_in_both_trading_modes() {
         let config = greedy_brawl_config();
         let outcome = run_one_game(&config, 0, None).unwrap();
 
         assert!(matches!(outcome.result, GameResult::Win(_)));
+        assert_eq!(outcome.stats.action_rejections, 0);
+        if !DOMESTIC_TRADING_ENABLED {
+            assert!(outcome.stats.bank_trades > 0);
+            return;
+        }
+
         assert_eq!(outcome.stats.turns_started, 80);
         assert_eq!(outcome.stats.turns_ended, 79);
         assert_eq!(outcome.stats.decision_requests, 580);
@@ -667,12 +674,15 @@ mod tests {
         assert_eq!(outcome.stats.resources_distributed, 71);
         assert_eq!(outcome.stats.player_discards, 1);
         assert_eq!(outcome.stats.robber_moves, 16);
-        assert_eq!(outcome.stats.action_rejections, 0);
     }
 
     #[test]
     #[ignore = "larger deterministic benchmark guard; run before behavior-sensitive refactors"]
-    fn greedy_brawl_seed_batch_keeps_golden_summary() {
+    fn greedy_brawl_seed_batch_keeps_golden_summary_in_full_mode() {
+        if !DOMESTIC_TRADING_ENABLED {
+            return;
+        }
+
         let config = greedy_brawl_config();
         let mut totals = Totals::default();
         let mut result_counts = ResultCounts::default();
@@ -707,7 +717,11 @@ mod tests {
 
     #[test]
     #[ignore = "100-game deterministic macro guard; run before major optimization stages"]
-    fn greedy_brawl_hundred_game_batch_keeps_golden_summary() {
+    fn greedy_brawl_hundred_game_batch_keeps_golden_summary_in_full_mode() {
+        if !DOMESTIC_TRADING_ENABLED {
+            return;
+        }
+
         let config = greedy_brawl_config();
         let mut totals = Totals::default();
         let mut result_counts = ResultCounts::default();

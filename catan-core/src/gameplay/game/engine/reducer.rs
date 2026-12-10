@@ -1,3 +1,9 @@
+#[cfg(domestic_trading = "FULL")]
+use crate::gameplay::{
+    game::trade::{TradeOfferId, TradeResponseState, TradeSession, TradeSessionId},
+    primitives::trade::PlayerTrade,
+};
+
 use crate::gameplay::{
     constants::costs,
     game::{
@@ -6,14 +12,13 @@ use crate::gameplay::{
         event::GameEvent,
         index::GameIndex,
         run::GameResult,
-        trade::{TradeOfferId, TradeResponseState, TradeSession, TradeSessionId},
     },
     primitives::{
         build::{Build, Establishment, EstablishmentType, Road},
         dev_card::{DevCardKind, DevCardUsage, UsableDevCard},
         player::{PlayerId, player_ids},
         resource::{Resource, ResourceSet},
-        trade::{BankTrade, PlayerTrade},
+        trade::BankTrade,
     },
 };
 use crate::{
@@ -31,11 +36,16 @@ pub enum EngineApplyError {
     InvalidDevCardDraw,
     InvalidDevCardUse,
     InvalidTradeSession,
+    DomesticTradingDisabled,
 }
 
 #[inline]
 pub fn apply_event(lifecycle: &mut EngineState, event: &GameEvent) -> Result<(), EngineApplyError> {
     match event {
+        #[cfg(domestic_trading = "OFF")]
+        GameEvent::DecisionOpened(decision) if decision.is_domestic_trade() => {
+            Err(EngineApplyError::DomesticTradingDisabled)
+        }
         GameEvent::GameEnded { result } => finish(lifecycle, result),
         GameEvent::GameStarted => game_started(lifecycle),
         GameEvent::CommandRejected {
@@ -164,23 +174,27 @@ fn apply_playing(active: &mut PlayingEngine, event: &GameEvent) -> Result<(), En
         GameEvent::BankTradeCompleted { player_id, trade } => {
             bank_trade_completed(active, *player_id, *trade)?
         }
+        #[cfg(domestic_trading = "FULL")]
         GameEvent::TradeOpened {
             session_id,
             proposer_id,
             offer,
             ..
         } => trade_opened(active, *session_id, *proposer_id, *offer)?,
+        #[cfg(domestic_trading = "FULL")]
         GameEvent::TradeOfferAdded {
             session_id,
             player_id,
             offer_id,
             offer,
         } => trade_offer_added(active, *session_id, *player_id, *offer_id, *offer)?,
+        #[cfg(domestic_trading = "FULL")]
         GameEvent::TradeResponseUpdated {
             session_id,
             player_id,
             response,
         } => trade_response_updated(active, *session_id, *player_id, *response)?,
+        #[cfg(domestic_trading = "FULL")]
         GameEvent::TradeCompleted {
             session_id,
             proposer_id,
@@ -197,7 +211,16 @@ fn apply_playing(active: &mut PlayingEngine, event: &GameEvent) -> Result<(), En
             *offer_proposer_id,
             *trade,
         )?,
+        #[cfg(domestic_trading = "FULL")]
         GameEvent::TradeCancelled { session_id, .. } => trade_cancelled(active, *session_id)?,
+        #[cfg(domestic_trading = "OFF")]
+        GameEvent::TradeOpened { .. }
+        | GameEvent::TradeOfferAdded { .. }
+        | GameEvent::TradeResponseUpdated { .. }
+        | GameEvent::TradeCompleted { .. }
+        | GameEvent::TradeCancelled { .. } => {
+            return Err(EngineApplyError::DomesticTradingDisabled);
+        }
         GameEvent::PlayerDiscarded {
             player_id,
             resources,
@@ -563,6 +586,7 @@ fn bank_trade_completed(
 }
 
 #[inline]
+#[cfg(domestic_trading = "FULL")]
 fn trade_opened(
     active: &mut PlayingEngine,
     session_id: TradeSessionId,
@@ -582,6 +606,7 @@ fn trade_opened(
 }
 
 #[inline]
+#[cfg(domestic_trading = "FULL")]
 fn trade_offer_added(
     active: &mut PlayingEngine,
     session_id: TradeSessionId,
@@ -601,6 +626,7 @@ fn trade_offer_added(
 }
 
 #[inline]
+#[cfg(domestic_trading = "FULL")]
 fn trade_response_updated(
     active: &mut PlayingEngine,
     session_id: TradeSessionId,
@@ -616,6 +642,7 @@ fn trade_response_updated(
 }
 
 #[inline]
+#[cfg(domestic_trading = "FULL")]
 fn trade_completed(
     active: &mut PlayingEngine,
     session_id: TradeSessionId,
@@ -652,6 +679,7 @@ fn trade_completed(
 }
 
 #[inline]
+#[cfg(domestic_trading = "FULL")]
 fn trade_cancelled(
     active: &mut PlayingEngine,
     session_id: TradeSessionId,

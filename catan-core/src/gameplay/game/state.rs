@@ -353,6 +353,7 @@ impl TableState {
             .map_err(|_| PlayerResourceExchangeError::AccountIsShort { id: from_id })
     }
 
+    #[cfg(domestic_trading = "FULL")]
     pub fn players_resource_exchange(
         &mut self,
         lhs: (impl Into<PlayerId>, ResourceSet),

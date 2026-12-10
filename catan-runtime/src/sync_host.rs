@@ -251,6 +251,7 @@ pub fn bot_seat(policy: Box<dyn BotPolicy>) -> Box<dyn Seat> {
 mod tests {
     use super::*;
     use catan_bots::{bot::decline_trade_command, greedy::GreedyAgent, lazy::LazyAgent};
+    use catan_core::DOMESTIC_TRADING_ENABLED;
     use catan_core::gameplay::{
         game::{
             command::RegularCommand,
@@ -426,7 +427,7 @@ mod tests {
     }
 
     #[test]
-    fn greedy_bots_emit_player_trade_events() {
+    fn greedy_bots_trade_only_when_domestic_trading_is_enabled() {
         let init = SetupGameState::default();
         let seats = (0..init.board.n_players)
             .map(|id| {
@@ -452,19 +453,31 @@ mod tests {
         let _ = host.run_until_waiting_observed(&mut observers);
 
         let events = &observer.events;
-        assert!(
+        assert_eq!(
             events
                 .iter()
-                .any(|event| matches!(event, GameEvent::TradeOpened { .. }))
+                .any(|event| matches!(event, GameEvent::TradeOpened { .. })),
+            DOMESTIC_TRADING_ENABLED
         );
-        assert!(
+        assert_eq!(
             events
                 .iter()
-                .any(|event| matches!(event, GameEvent::TradeResponseUpdated { .. }))
+                .any(|event| matches!(event, GameEvent::TradeResponseUpdated { .. })),
+            DOMESTIC_TRADING_ENABLED
         );
-        assert!(events.iter().any(|event| matches!(
+        assert_eq!(
+            events.iter().any(|event| matches!(
+                event,
+                GameEvent::TradeCompleted { .. } | GameEvent::TradeCancelled { .. }
+            )),
+            DOMESTIC_TRADING_ENABLED
+        );
+        assert!(!events.iter().any(|event| matches!(
             event,
-            GameEvent::TradeCompleted { .. } | GameEvent::TradeCancelled { .. }
+            GameEvent::CommandRejected {
+                reason: catan_core::gameplay::game::output::CommandRejectionReason::IllegalCommand(reason),
+                ..
+            } if reason == "domestic trading is disabled"
         )));
     }
 
@@ -541,6 +554,10 @@ mod tests {
 
     #[test]
     fn queued_bot_trade_responses_are_applied_before_owner_prompt() {
+        if !DOMESTIC_TRADING_ENABLED {
+            return;
+        }
+
         let mut state = SetupGameState::default().finish();
         *state.players.get_mut(P0).resources() += Resource::Brick.into();
         let mut engine = GameEngine::new(state);

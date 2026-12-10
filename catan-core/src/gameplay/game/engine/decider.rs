@@ -9,9 +9,8 @@ use crate::gameplay::{
         PlayerId, PortKind, Tile,
         build::{Build, Establishment},
         dev_card::DevCardUsage,
-        player::player_ids,
         resource::ResourceSet,
-        trade::{BankTrade, BankTradeKind, PlayerTrade},
+        trade::{BankTrade, BankTradeKind},
     },
 };
 use crate::{
@@ -25,7 +24,7 @@ use crate::{
             DecisionAllocator, DecisionKind, DecisionLifetime, OpenDecision, PendingDecisions,
         },
         event::{EventBatch, GameEvent},
-        input::{DecisionToken, GameInput, PlayerCommand, TradeCommand, TradeResponseCommand},
+        input::{DecisionToken, GameInput, PlayerCommand},
         output::CommandRejectionReason,
         run::GameResult,
     },
@@ -34,6 +33,11 @@ use crate::{
     algorithm,
     math::dice::{DiceOutcome, DiceRoll},
 };
+
+use crate::gameplay::game::input::TradeCommand;
+use crate::gameplay::primitives::trade::PlayerTrade;
+#[cfg(domestic_trading = "FULL")]
+use crate::gameplay::{game::input::TradeResponseCommand, primitives::player::player_ids};
 
 use super::lifecycle::EngineState;
 
@@ -192,9 +196,11 @@ fn decide_playing_submit(
                 &mut events,
             );
         }
+        #[cfg(domestic_trading = "FULL")]
         Some(DecisionCommand::TradeResponse { session, command }) => {
             decide_trade_response(active, decision, session, command, &mut events);
         }
+        #[cfg(domestic_trading = "FULL")]
         Some(DecisionCommand::TradeOwner { session, command }) => {
             decide_trade_owner(active, decision, session, command, &mut events);
         }
@@ -261,10 +267,12 @@ enum DecisionCommand {
         robber_pos: crate::topology::Hex,
         robbed_id: PlayerId,
     },
+    #[cfg(domestic_trading = "FULL")]
     TradeResponse {
         session: crate::gameplay::game::trade::TradeSessionId,
         command: TradeCommand,
     },
+    #[cfg(domestic_trading = "FULL")]
     TradeOwner {
         session: crate::gameplay::game::trade::TradeSessionId,
         command: TradeCommand,
@@ -331,9 +339,11 @@ fn command_for_decision(kind: DecisionKind, command: PlayerCommand) -> Option<De
             robber_pos,
             robbed_id,
         }),
+        #[cfg(domestic_trading = "FULL")]
         (DecisionKind::TradeResponse { session }, PlayerCommand::Trade(command)) => {
             Some(DecisionCommand::TradeResponse { session, command })
         }
+        #[cfg(domestic_trading = "FULL")]
         (DecisionKind::TradeOwnerAction { session }, PlayerCommand::Trade(command)) => {
             Some(DecisionCommand::TradeOwner { session, command })
         }
@@ -434,6 +444,7 @@ fn open_decision(
     ));
 }
 
+#[cfg(domestic_trading = "FULL")]
 fn decide_open_trade(
     active: &PlayingEngine,
     decision: OpenDecision,
@@ -492,6 +503,7 @@ fn decide_open_trade(
     );
 }
 
+#[cfg(domestic_trading = "FULL")]
 fn decide_trade_response(
     active: &PlayingEngine,
     decision: OpenDecision,
@@ -586,6 +598,7 @@ fn decide_trade_response(
     }
 }
 
+#[cfg(domestic_trading = "FULL")]
 fn decide_trade_owner(
     active: &PlayingEngine,
     decision: OpenDecision,
@@ -638,6 +651,7 @@ fn decide_trade_owner(
     }
 }
 
+#[cfg(domestic_trading = "FULL")]
 fn decide_add_prime_trade_offer(
     active: &PlayingEngine,
     decision: OpenDecision,
@@ -705,6 +719,7 @@ fn decide_add_prime_trade_offer(
     );
 }
 
+#[cfg(domestic_trading = "FULL")]
 fn decide_commit_trade(
     active: &PlayingEngine,
     decision: OpenDecision,
@@ -767,6 +782,7 @@ fn decide_commit_trade(
     reopen_regular(active, session.proposer, events);
 }
 
+#[cfg(domestic_trading = "FULL")]
 fn decide_reject_counter_offer(
     active: &PlayingEngine,
     decision: OpenDecision,
@@ -805,6 +821,7 @@ fn decide_reject_counter_offer(
     reopen_regular(active, session.proposer, events);
 }
 
+#[cfg(domestic_trading = "FULL")]
 fn close_session_decisions(
     active: &PlayingEngine,
     session_id: crate::gameplay::game::trade::TradeSessionId,
@@ -819,6 +836,16 @@ fn close_session_decisions(
             decision_id: decision.id,
         });
     }
+}
+
+#[cfg(domestic_trading = "OFF")]
+fn decide_open_trade(
+    _active: &PlayingEngine,
+    decision: OpenDecision,
+    _trade: PlayerTrade,
+    events: &mut EventBatch,
+) {
+    reject_illegal(events, &decision, "domestic trading is disabled");
 }
 
 fn decide_discard_half(

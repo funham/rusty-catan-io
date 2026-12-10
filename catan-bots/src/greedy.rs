@@ -1,3 +1,4 @@
+use catan_core::DOMESTIC_TRADING_ENABLED;
 use std::{cmp::Ordering, collections::BTreeSet};
 
 use smallvec::SmallVec;
@@ -303,7 +304,9 @@ fn greedy_regular_action_with_trades(
     if legal::can_buy_dev_card(context) {
         return RegularCommand::BuyDevCard;
     }
-    if let Some(trade) = best_player_trade(context, player_id, attempted_trades) {
+    if DOMESTIC_TRADING_ENABLED
+        && let Some(trade) = best_player_trade(context, player_id, attempted_trades)
+    {
         attempted_trades.push((trade.give, trade.take));
         return RegularCommand::OfferTrade(trade);
     }

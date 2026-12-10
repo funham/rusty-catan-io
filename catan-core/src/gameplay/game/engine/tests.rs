@@ -1,3 +1,6 @@
+#[cfg(domestic_trading = "FULL")]
+use crate::gameplay::game::input::TradeResponseCommand;
+
 use super::GameEngine;
 use crate::{
     dice_roll,
@@ -9,7 +12,7 @@ use crate::{
             event::{EventBatch, GameEvent},
             input::{
                 DecisionRequest, DecisionResponse, DecisionToken, GameInput, PlayerCommand,
-                TradeCommand, TradeResponseCommand,
+                TradeCommand,
             },
             output::{CommandRejectionReason, GameOutput},
             projector,
@@ -30,7 +33,9 @@ use crate::{
 
 const P0: PlayerId = PlayerId::new(0);
 const P1: PlayerId = PlayerId::new(1);
+#[cfg(domestic_trading = "FULL")]
 const P2: PlayerId = PlayerId::new(2);
+#[cfg(domestic_trading = "FULL")]
 const P3: PlayerId = PlayerId::new(3);
 fn one_brick() -> ResourceSet {
     ResourceSet {
@@ -1103,6 +1108,7 @@ fn characterization_bank_trade_event_follows_decision_close() {
     ));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn characterization_trade_commit_event_order_closes_session_then_reopens_regular_decision() {
     let (mut engine, _outputs) = started_engine();
@@ -1326,6 +1332,136 @@ fn moving_robber_emits_stolen_resource_event() {
     }));
 }
 
+#[cfg(domestic_trading = "OFF")]
+#[test]
+fn domestic_trade_proposals_leave_the_turn_and_resources_intact() {
+    use crate::gameplay::game::command::PostDiceCommand;
+
+    let offer = PlayerTrade {
+        give: one_brick(),
+        take: one_wood(),
+    };
+
+    for (kind, command) in [
+        (
+            DecisionKind::RegularCommand,
+            PlayerCommand::Trade(TradeCommand::Propose { offer }),
+        ),
+        (
+            DecisionKind::RegularCommand,
+            PlayerCommand::Regular(RegularCommand::OfferTrade(offer)),
+        ),
+        (
+            DecisionKind::PostDiceCommand,
+            PlayerCommand::PostDice(PostDiceCommand::RegularCommand(RegularCommand::OfferTrade(
+                offer,
+            ))),
+        ),
+    ] {
+        let mut engine = GameEngine::new(SetupGameState::default().finish());
+        engine.test_give_resources(P0, offer.give);
+        engine.test_give_resources(P1, offer.take);
+        let decision = engine.open_decision_for_test(P0, kind);
+
+        let transaction = engine.apply(submit(P0, decision.id, command)).unwrap();
+
+        assert!(matches!(
+            transaction.events.as_slice(),
+            [GameEvent::CommandRejected {
+                token,
+                reason: CommandRejectionReason::IllegalCommand(reason),
+                ..
+            }] if token.id == decision.id && reason == "domestic trading is disabled"
+        ));
+        assert_eq!(
+            engine.pending_decisions().collect::<Vec<_>>(),
+            vec![&decision]
+        );
+        assert!(engine.trade_sessions().is_empty());
+        assert_eq!(*engine.state().players.get(P0).resources(), offer.give);
+        assert_eq!(*engine.state().players.get(P1).resources(), offer.take);
+    }
+}
+
+#[cfg(domestic_trading = "OFF")]
+#[test]
+fn domestic_trade_events_and_pending_trade_snapshots_are_rejected() {
+    use super::{EngineError, GameEngineSnapshot};
+
+    let mut engine = GameEngine::new(SetupGameState::default().finish());
+    let session_id = crate::gameplay::game::trade::TradeSessionId(0);
+    let offer_id = 0.into();
+    let offer = PlayerTrade {
+        give: one_brick(),
+        take: one_wood(),
+    };
+    let decision = OpenDecision {
+        id: DecisionId(0),
+        player_id: P1,
+        kind: DecisionKind::TradeResponse {
+            session: session_id,
+        },
+        lifetime: DecisionLifetime::UntilSessionClosed(session_id),
+    };
+    let events = [
+        GameEvent::TradeOpened {
+            session_id,
+            proposer_id: P0,
+            offer_id,
+            offer,
+        },
+        GameEvent::TradeOfferAdded {
+            session_id,
+            player_id: P0,
+            offer_id,
+            offer,
+        },
+        GameEvent::TradeResponseUpdated {
+            session_id,
+            player_id: P1,
+            response: TradeResponseState::Accepted { offer_id },
+        },
+        GameEvent::TradeCompleted {
+            session_id,
+            proposer_id: P0,
+            peer_id: P1,
+            offer_id,
+            offer_proposer_id: P0,
+            trade: offer,
+        },
+        GameEvent::TradeCancelled {
+            session_id,
+            proposer_id: P0,
+        },
+        GameEvent::DecisionOpened(decision.clone()),
+    ];
+
+    for event in events {
+        assert_eq!(
+            engine.apply_event(&event),
+            Err(EngineError::Apply(
+                reducer::EngineApplyError::DomesticTradingDisabled
+            ))
+        );
+    }
+    assert!(engine.trade_sessions().is_empty());
+    assert_eq!(engine.pending_decisions().count(), 0);
+
+    let mut snapshot = engine.snapshot();
+    let EngineState::Playing(active) = &mut snapshot.state else {
+        unreachable!("test engine should be active");
+    };
+    active.pending.push(decision);
+    let json = serde_json::to_string(&snapshot).unwrap();
+    let error = serde_json::from_str::<GameEngineSnapshot>(&json).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("snapshot has a pending domestic trade")
+    );
+}
+
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn reusable_trade_response_decision_can_be_updated_until_session_closes() {
     let (mut engine, _outputs) = started_engine();
@@ -1398,6 +1534,7 @@ fn reusable_trade_response_decision_can_be_updated_until_session_closes() {
     assert_eq!(updates, 2);
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn trade_commit_revalidates_resources_and_rejects_missing_resources() {
     let (mut engine, _outputs) = started_engine();
@@ -1439,6 +1576,7 @@ fn trade_commit_revalidates_resources_and_rejects_missing_resources() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn same_resource_on_both_sides_is_rejected() {
     let (mut engine, _outputs) = started_engine();
@@ -1472,6 +1610,7 @@ fn same_resource_on_both_sides_is_rejected() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn player_trade_with_empty_side_is_rejected() {
     let (mut engine, _outputs) = started_engine();
@@ -1544,6 +1683,7 @@ fn player_trade_with_empty_side_is_rejected() {
     );
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn active_player_cannot_open_trade_without_give_resources() {
     let (mut engine, _outputs) = started_engine();
@@ -1583,6 +1723,7 @@ fn active_player_cannot_open_trade_without_give_resources() {
     );
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn player_can_reject_trade() {
     let (mut engine, _outputs) = started_engine();
@@ -1619,6 +1760,7 @@ fn player_can_reject_trade() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn player_cannot_accept_trade_without_required_resources() {
     let (mut engine, _outputs) = started_engine();
@@ -1668,6 +1810,7 @@ fn player_cannot_accept_trade_without_required_resources() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn player_can_counter_trade() {
     let (mut engine, _outputs) = started_engine();
@@ -1721,6 +1864,7 @@ fn player_can_counter_trade() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn player_cannot_counter_trade_without_give_resources() {
     let (mut engine, _outputs) = started_engine();
@@ -1771,6 +1915,7 @@ fn player_cannot_counter_trade_without_give_resources() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn active_player_can_commit_counter_offer() {
     let (mut engine, _outputs) = started_engine();
@@ -1826,6 +1971,7 @@ fn active_player_can_commit_counter_offer() {
     assert_eq!(*engine.state().players.get(1).resources(), one_brick());
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn active_player_can_reject_counter_offer_and_close_trade() {
     let (mut engine, _outputs) = started_engine();
@@ -1895,6 +2041,7 @@ fn active_player_can_reject_counter_offer_and_close_trade() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn active_player_can_commit_accepted_offer() {
     let (mut engine, _outputs) = started_engine();
@@ -1939,6 +2086,7 @@ fn active_player_can_commit_accepted_offer() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn active_player_can_cancel_trade_and_close_trade_decisions() {
     let (mut engine, _outputs) = started_engine();
@@ -1984,6 +2132,7 @@ fn active_player_can_cancel_trade_and_close_trade_decisions() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn active_player_can_add_another_prime_offer_to_open_trade() {
     let (mut engine, _outputs) = started_engine();
@@ -2038,6 +2187,7 @@ fn active_player_can_add_another_prime_offer_to_open_trade() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn active_player_reprompts_trade_participants_after_new_prime_offer() {
     let (mut engine, _outputs) = started_engine();
@@ -2102,6 +2252,7 @@ fn active_player_reprompts_trade_participants_after_new_prime_offer() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn player_cannot_accept_another_players_counteroffer() {
     let (mut engine, _outputs) = started_engine();
@@ -2170,6 +2321,7 @@ fn player_cannot_accept_another_players_counteroffer() {
     }));
 }
 
+#[cfg(domestic_trading = "FULL")]
 #[test]
 fn inactive_player_cannot_open_trade_session() {
     let (mut engine, _outputs) = started_engine();

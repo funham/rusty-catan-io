@@ -9,6 +9,7 @@ use std::{
 };
 
 use crate::field::{FieldOverlay, FieldPreview, FieldSelection, SelectionStatus};
+use catan_core::DOMESTIC_TRADING_ENABLED;
 use catan_core::gameplay::game::projection::{
     GameProjection, LegalDecisionOptions, PrivatePlayerProjection, TradeOfferProjection,
     TradeSessionProjection, game_projection_summary,
@@ -917,6 +918,9 @@ impl CliUi {
         model: &GameProjection,
         session_id: TradeSessionId,
     ) -> io::Result<Option<TradeResponseMenuAction>> {
+        if !DOMESTIC_TRADING_ENABLED {
+            return Ok(None);
+        }
         let Some(session) = model
             .public
             .trade_sessions
@@ -1004,6 +1008,9 @@ impl CliUi {
         model: &GameProjection,
         session_id: TradeSessionId,
     ) -> io::Result<Option<TradeCommand>> {
+        if !DOMESTIC_TRADING_ENABLED {
+            return Ok(None);
+        }
         let Some(session) = model
             .public
             .trade_sessions
@@ -1094,6 +1101,9 @@ impl CliUi {
         &mut self,
         model: &GameProjection,
     ) -> io::Result<Option<PlayerTrade>> {
+        if !DOMESTIC_TRADING_ENABLED {
+            return Ok(None);
+        }
         let Some(private) = &model.private else {
             self.message = "no private resources".to_owned();
             return Ok(None);
@@ -1860,13 +1870,16 @@ fn render_normal_layout(
     .block(panel_block("Field"));
     frame.render_widget(field, layout.field);
 
-    let interactive_lines = state.interactive_override.unwrap_or_else(|| {
-        trade_panel_lines(model, usize::from(layout.trade.width.saturating_sub(2)))
+    let interactive_lines = state.interactive_override.or_else(|| {
+        DOMESTIC_TRADING_ENABLED
+            .then(|| trade_panel_lines(model, usize::from(layout.trade.width.saturating_sub(2))))
     });
-    let interactive = Paragraph::new(interactive_lines)
-        .wrap(Wrap { trim: false })
-        .block(panel_block("Interactive"));
-    frame.render_widget(interactive, layout.trade);
+    if let Some(lines) = interactive_lines {
+        let interactive = Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .block(panel_block("Interactive"));
+        frame.render_widget(interactive, layout.trade);
+    }
 
     if let Some(lines) = state.public_override {
         let area = right_column_area(layout);
@@ -2081,7 +2094,8 @@ fn command_panel_lines(
 
 fn command_short_hints(view_mode: CliViewMode) -> &'static str {
     match view_mode {
-        CliViewMode::Normal => "[r|e|bd|br|bs|bc|bt|pt|kn|yp|m|rb]",
+        CliViewMode::Normal if DOMESTIC_TRADING_ENABLED => "[r|e|bd|br|bs|bc|bt|pt|kn|yp|m|rb]",
+        CliViewMode::Normal => "[r|e|bd|br|bs|bc|bt|kn|yp|m|rb]",
         CliViewMode::Snapshot => "[s]",
     }
 }
@@ -2096,12 +2110,14 @@ fn command_panel_line_count(
 }
 
 fn command_help_lines(view_mode: CliViewMode, width: usize) -> Vec<Line<'static>> {
+    const DOMESTIC_TRADE_HELP: &str = "player-trade: pt or trade give take";
+
     let help = match view_mode {
         CliViewMode::Normal => [
             "roll/r, end/e, buy dev/bd",
             "build: br, bs, bc or build road|settlement|city ...",
             "bank-trade: bt or bank-trade give take G4|G3|S2",
-            "player-trade: pt or trade give take",
+            DOMESTIC_TRADE_HELP,
             "dev: kn, yp, m, rb or use knight|yop|monopoly|roadbuild ...",
             "discard: five resource counts or discard",
         ]
@@ -2109,6 +2125,7 @@ fn command_help_lines(view_mode: CliViewMode, width: usize) -> Vec<Line<'static>
         CliViewMode::Snapshot => ["s saves the latest exact state snapshot"].as_slice(),
     };
     help.iter()
+        .filter(|&&line| DOMESTIC_TRADING_ENABLED || line != DOMESTIC_TRADE_HELP)
         .map(|line| {
             Line::from(Span::styled(
                 fit_command_text(line, width),
@@ -2179,7 +2196,18 @@ mod tests {
             .join("\n");
 
         assert_eq!(rendered.lines().count(), 1);
-        assert!(rendered.contains("command: [r|e|bd|br|bs|bc|bt|pt|kn|yp|m|rb]"));
+        assert!(rendered.starts_with("command: [r|e|bd|br|bs|bc|bt|"));
+        assert_eq!(
+            rendered.contains("|pt|"),
+            catan_core::DOMESTIC_TRADING_ENABLED
+        );
+
+        let help = super::command_help_lines(CliViewMode::Normal, 80);
+        assert_eq!(
+            help.iter()
+                .any(|line| line.to_string().contains("player-trade")),
+            catan_core::DOMESTIC_TRADING_ENABLED
+        );
     }
 
     #[test]
